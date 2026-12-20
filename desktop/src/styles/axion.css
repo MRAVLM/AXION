@@ -1084,7 +1084,7 @@ button.status-item:hover { background: rgba(255, 255, 255, .06); color: var(--te
 
 /* ---------------------------------------------------------------- about page */
 
-.about-hero { display: flex; align-items: center; gap: 22px; padding: 22px 24px; flex-wrap: wrap; position: relative; overflow: hidden; }
+.about-hero { display: flex; align-items: center; gap: 22px; padding: 22px 24px; flex-wrap: wrap; flex-shrink: 0; position: relative; overflow: hidden; }
 .about-hero::after { content: ""; position: absolute; inset: 0; background: radial-gradient(520px 220px at 14% 40%, rgba(var(--accent-rgb), .1), transparent 70%); pointer-events: none; }
 .about-mark { position: relative; width: 250px; height: 170px; flex: 0 0 auto; display: grid; place-items: center; z-index: 1; }
 .about-mark .hero-ring.r1 { inset: 4px -6px; }
