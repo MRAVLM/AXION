@@ -19,7 +19,7 @@ import { isDemo, normalizeBridgeError, openExternal } from "../bridge";
 import { useI18n } from "../i18n";
 import { AxionOrb } from "../components/Brand";
 import { Badge, Button, Notice, SectionHeader } from "../components/ui";
-import { APP_VERSION } from "./SettingsPage";
+import { APP_VERSION } from "../version";
 import type { HostStatus, Toast } from "../types";
 
 const REPO_URL = "https://github.com/MRAVLM/AXION";

@@ -8,7 +8,6 @@ import {
   Globe,
   Info,
   Languages,
-  LayoutGrid,
   Palette,
   RefreshCw,
   RotateCcw,
@@ -32,6 +31,7 @@ import {
   backgroundForSettings,
   isHexColor,
 } from "../theme";
+import { APP_VERSION } from "../version";
 import type {
   AccentId,
   AgentStatus,
@@ -55,8 +55,6 @@ const SECTIONS: Array<{ id: SettingsSection; labelKey: string; icon: LucideIcon 
   { id: "browser", labelKey: "settings.browser", icon: Globe },
   { id: "advanced", labelKey: "settings.advanced", icon: Wrench },
 ];
-
-export const APP_VERSION = "1.0.0";
 
 interface SettingsPageProps {
   settings: AxionSettings;
@@ -241,7 +239,7 @@ export function SettingsPage({
                   ariaLabel={t("settings.density")}
                   value={settings.density}
                   onChange={(density) => update({ density })}
-                  options={[{ value: "comfortable", label: t("settings.densityBalanced"), icon: LayoutGrid }, { value: "compact", label: t("settings.densityCompact"), icon: LayoutGrid }]}
+                  options={[{ value: "comfortable", label: t("settings.densityBalanced") }, { value: "compact", label: t("settings.densityCompact") }]}
                 />
               </Row>
               <Row title={t("settings.fontSize")}>
@@ -415,13 +413,11 @@ export function SettingsPage({
               </Row>
               <Row title={t("settings.backups")} stack>
                 {workspace ? (
-                  <>
-                    <div className="settings-inline">
-                      <Badge tone="neutral">{workspace.backups.count}</Badge>
-                      <code className="mono small">{workspace.backups.latest ?? "—"}</code>
-                      <Button size="sm" variant="secondary" icon={RotateCcw} onClick={onUndoLatest} disabled={workspace.backups.count === 0 || running}>{t("settings.restoreBackup")}</Button>
-                    </div>
-                  </>
+                  <div className="settings-inline">
+                    <Badge tone="neutral">{workspace.backups.count}</Badge>
+                    <code className="mono small">{workspace.backups.latest ?? "—"}</code>
+                    <Button size="sm" variant="secondary" icon={RotateCcw} onClick={onUndoLatest} disabled={workspace.backups.count === 0 || running}>{t("settings.restoreBackup")}</Button>
+                  </div>
                 ) : <span className="inspector-muted">—</span>}
               </Row>
               {config && (

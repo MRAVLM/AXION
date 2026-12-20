@@ -20,7 +20,7 @@ import {
 import { useI18n } from "../i18n";
 import { relativeTime, truncate } from "../text";
 import type { AgentStatus, PageId, Project, SessionRecord, WorkspaceInfo } from "../types";
-import { AxionLogo } from "./Brand";
+import { AxionLogo, AxionMark } from "./Brand";
 import { AgentStatusBadge } from "./StatusBadge";
 import { Kbd, cx } from "./ui";
 
@@ -93,9 +93,9 @@ export function Sidebar({
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState("");
 
-  const commitRename = (id: string) => {
+  const commitRename = (id: string, currentTitle: string) => {
     const title = renameDraft.trim();
-    if (title) onRenameSession(id, title);
+    if (title && title !== currentTitle) onRenameSession(id, title);
     setRenamingId(null);
     setRenameDraft("");
   };
@@ -132,14 +132,13 @@ export function Sidebar({
   );
 
   const currentProjectId = workspace ? projects.find((project) => project.path.toLowerCase() === workspace.path.toLowerCase())?.id ?? "" : "";
-  const currentSessions = sessions.filter((session) => activeSessionId === session.id || session.workspacePath.toLowerCase() === (workspace?.path ?? "").toLowerCase());
 
   return (
     <aside className={cx("sidebar", collapsed && "collapsed")} aria-label="Primary navigation">
       <div className="sidebar-head">
         <div className="sidebar-brand">
           {collapsed ? (
-            <AxionLogo height={26} className="brand-logo-compact" />
+            <AxionMark height={28} className="brand-logo-compact" />
           ) : (
             <span className="sidebar-brand-copy">
               <AxionLogo height={68} />
@@ -187,11 +186,11 @@ export function Sidebar({
               <Plus size={13} aria-hidden /><span>{t("sessions.new")}</span>
             </button>
           </div>
-          {currentSessions.length === 0 ? (
+          {sessions.length === 0 ? (
             <p className="session-empty">{t("sessions.empty")}</p>
           ) : (
             <ul className="session-list">
-              {currentSessions.slice(0, 12).map((session) => {
+              {sessions.slice(0, 12).map((session) => {
                 const active = session.id === activeSessionId;
                 const renaming = renamingId === session.id;
                 return (
@@ -203,10 +202,10 @@ export function Sidebar({
                           value={renameDraft}
                           onChange={(event) => setRenameDraft(event.target.value)}
                           onKeyDown={(event) => {
-                            if (event.key === "Enter") commitRename(session.id);
+                            if (event.key === "Enter") { event.preventDefault(); commitRename(session.id, session.title); }
                             if (event.key === "Escape") { setRenamingId(null); setRenameDraft(""); }
                           }}
-                          onBlur={() => commitRename(session.id)}
+                          onBlur={() => commitRename(session.id, session.title)}
                           aria-label={t("sessions.rename")}
                         />
                       </div>

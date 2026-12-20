@@ -102,7 +102,6 @@ export function useSettings(): SettingsController {
     root.dataset.performance = settings.performanceMode ? "on" : "off";
     root.dataset.reduceMotion = settings.reduceMotion ? "on" : "off";
     root.style.setProperty("--font-size-base", `${settings.fontSize}px`);
-    root.lang = settings.language === "fa" ? "fa" : "en";
     applyBackgroundToRoot(settings, root);
   }, [settings.density, settings.glass, settings.performanceMode, settings.reduceMotion, settings.fontSize, settings.language, settings.background, settings.customBackground]);
 

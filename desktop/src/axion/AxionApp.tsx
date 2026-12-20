@@ -1,24 +1,17 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   CircleStop,
-  FolderGit2,
   FolderOpen,
   Focus,
   Gauge,
   GitCompareArrows,
-  Globe,
   History as HistoryIcon,
-  Info,
-  MessagesSquare,
   Plus,
   RefreshCw,
   RotateCcw,
   Scan,
-  Settings2,
   Sparkles,
-  Stethoscope,
 } from "lucide-react";
-import type { LucideIcon } from "lucide-react";
 import { call, isDemo, normalizeBridgeError } from "./bridge";
 import { DEMO_WORKSPACE } from "./mockBridge";
 import { I18nProvider, resolveLang, translate } from "./i18n";
@@ -30,7 +23,7 @@ import { accentForSettings, applyAccentToRoot, STATUS_LABEL } from "./theme";
 import { truncate } from "./text";
 import type { AgentStatus, PageId, PendingChange, SessionRecord, Toast, UndoResult } from "./types";
 import { TitleBar } from "./components/TitleBar";
-import { Sidebar } from "./components/Sidebar";
+import { NAV_ITEMS, Sidebar } from "./components/Sidebar";
 import { Inspector } from "./components/Inspector";
 import { StatusBar } from "./components/StatusBar";
 import { CommandPalette, type CommandItem } from "./components/CommandPalette";
@@ -418,18 +411,9 @@ export function AxionApp() {
   const commands = useMemo<CommandItem[]>(() => {
     const items: CommandItem[] = [];
     const fa = lang === "fa";
-    const nav: Array<[PageId, string, LucideIcon]> = [
-      ["agent", tr("nav.agent"), MessagesSquare],
-      ["projects", tr("nav.projects"), FolderGit2],
-      ["changes", tr("nav.changes"), GitCompareArrows],
-      ["history", tr("nav.history"), HistoryIcon],
-      ["browser", tr("nav.browser"), Globe],
-      ["doctor", tr("nav.doctor"), Stethoscope],
-      ["settings", tr("nav.settings"), Settings2],
-      ["about", tr("nav.about"), Info],
-    ];
-    for (const [id, label, icon] of nav) {
-      items.push({ id: `nav-${id}`, group: fa ? "رفتن" : "Navigate", title: fa ? `رفتن به ${label}` : `Go to ${label}`, icon, keywords: `page ${id} ${label}`, run: () => setPage(id) });
+    for (const item of NAV_ITEMS) {
+      const label = tr(item.labelKey);
+      items.push({ id: `nav-${item.id}`, group: fa ? "رفتن" : "Navigate", title: fa ? `رفتن به ${label}` : `Go to ${label}`, icon: item.icon, keywords: `page ${item.id} ${label}`, run: () => setPage(item.id) });
     }
     items.push(
       { id: "act-new", group: fa ? "کارها" : "Actions", title: tr("sessions.new"), subtitle: fa ? "گفتگوی تازه در همین پروژه" : "Start a fresh conversation", icon: Plus, run: () => { sessionsRef.current?.newSession(); setPage("agent"); } },
