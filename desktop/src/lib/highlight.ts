@@ -1,3 +1,7 @@
+/// Adapted from Grok Build Desktop (https://github.com/Rushour0/grok-build-desktop),
+/// Copyright 2026 Grok Build Desktop contributors, licensed under Apache-2.0.
+/// See desktop/NOTICE.
+///
 /// Syntax highlighting for fenced code blocks in agent transcripts.
 ///
 /// WHY highlight.js/lib/core + class-based output (not Shiki, not inline styles):

@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>AxionHost</AssemblyName>
+    <RootNamespace>Axion.Host</RootNamespace>
+    <Description>AXION desktop runtime host: a stdio JSON protocol adapter over KeylessAgent Core.</Description>
+    <NoWarn>$(NoWarn);CS1591;CA1812;CA1852;CA1305;CA1309;CA1310;CA1002;CA1819;CA3003;CA3001;CA3002;CA3004;CA3006;CA3008;CA3009;CA3010;CA3011;CA3012;CA5350;CA5351;CA5352;CA5358;CA5359;CA5364;CA5379;CA5384;CA5391;CA5392;CA5393;CA5400;S2139;S2629;S4036;S4830;S5443;S6570;S6580;S6602;S6603;S6605;S6610;S6612;S6613;S6614;S6615;S6616</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\Core\ImanSoftware.KeylessAgent.Core\ImanSoftware.KeylessAgent.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+  </ItemGroup>
+
+</Project>

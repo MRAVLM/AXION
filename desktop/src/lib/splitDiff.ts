@@ -1,3 +1,6 @@
+// Adapted from Grok Build Desktop (https://github.com/Rushour0/grok-build-desktop),
+// Copyright 2026 Grok Build Desktop contributors, licensed under Apache-2.0.
+// See desktop/NOTICE.
 import { diffLines, diffWordsWithSpace } from "diff";
 
 /// The split-view diff model. A `SplitRow` is one aligned line pair: `left` is the old file,

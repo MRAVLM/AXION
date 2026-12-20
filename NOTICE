@@ -1,0 +1,29 @@
+AXION
+Copyright 2026 AXION contributors
+
+AXION is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+This product includes and builds on the following upstream works:
+
+1. Grok Build Desktop
+   Copyright 2026 Grok Build Desktop contributors
+   https://github.com/Rushour0/grok-build-desktop
+   Licensed under the Apache License, Version 2.0.
+   The original license text is preserved at desktop/LICENSE and its NOTICE at desktop/NOTICE.
+   Parts of the original desktop tree (including the shell foundation, split-diff model and
+   syntax-highlighting module) are reused or adapted; the untouched upstream tree is kept
+   under desktop/legacy/.
+
+2. KeylessAgent
+   Copyright (c) 2026 Iman Estiri
+   https://github.com/ImanEstiri/KeylessAgent
+   Licensed under the MIT License. The license text is preserved at engine/KeylessAgent/LICENSE.
+   AXION runs KeylessAgent Core through the AxionHost .NET 10 host; the engine is not modified
+   in its security behavior (approvals, protected branches, path sandbox, backups, undo, dry run).
+
+AXION is an independent project. It is not affiliated with, sponsored by, or endorsed by
+xAI, SpaceXAI, or the KeylessAgent maintainers. "Grok" and "xAI" are trademarks of their
+respective owners and are used only to identify the upstream software.
+
+Third-party runtime components (Tauri, React, .NET runtime, fonts, open-source libraries)
+are listed in THIRD_PARTY_NOTICES.md.

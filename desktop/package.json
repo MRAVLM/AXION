@@ -1,7 +1,7 @@
 {
-  "name": "grok-build-desktop",
+  "name": "axion-desktop",
   "private": true,
-  "version": "0.11.1",
+  "version": "1.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -12,16 +12,15 @@
     "tauri": "tauri"
   },
   "dependencies": {
+    "@fontsource-variable/inter": "^5.3.2",
+    "@fontsource-variable/jetbrains-mono": "^5.3.1",
     "@tauri-apps/api": "^2",
     "@tauri-apps/plugin-dialog": "^2.7.1",
     "@tauri-apps/plugin-opener": "^2",
-    "@tauri-apps/plugin-process": "^2.3.1",
-    "@tauri-apps/plugin-updater": "^2.10.1",
     "diff": "^7.0.0",
     "highlight.js": "^11.10.0",
-    "mammoth": "^1.12.0",
+    "lucide-react": "^0.468.0",
     "markdown-to-jsx": "^9.8.2",
-    "pdfjs-dist": "^4.10.38",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"
   },

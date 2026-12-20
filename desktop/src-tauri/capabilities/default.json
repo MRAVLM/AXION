@@ -1,15 +1,18 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Capability for every window the app can mint: the `main` window plus each runtime project window. Project windows are labelled `w{N}` by WindowRegistry (src-tauri/src/lib.rs, WINDOW_LABEL_PREFIX = \"w\"), so the `w*` glob below must stay in lockstep with that prefix. A label this list fails to match loses all IPC, and in release builds it fails SILENTLY. Labels are minted only by the registry counter; no user input (never a cwd) is interpolated into one.",
-  "windows": ["main", "w*"],
+  "description": "Minimal capability set for the AXION main window. The webview can only call AXION's own commands plus native dialogs, URL opening and window controls.",
+  "windows": ["main"],
   "permissions": [
     "core:default",
     "core:window:allow-start-dragging",
     "core:window:allow-close",
-    "opener:default",
+    "core:window:allow-minimize",
+    "core:window:allow-toggle-maximize",
+    "core:window:allow-is-maximized",
+    "core:window:allow-set-fullscreen",
+    "core:window:allow-is-fullscreen",
     "dialog:default",
-    "updater:default",
-    "process:allow-restart"
+    "opener:default"
   ]
 }
