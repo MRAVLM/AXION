@@ -1,8 +1,8 @@
 import { Maximize2, Minus, PanelLeft, PanelRight, X } from "lucide-react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { isDemo, isTauriRuntime } from "../bridge";
+import { useI18n } from "../i18n";
 import type { AgentStatus, WorkspaceInfo } from "../types";
-import { AxionMark } from "./Brand";
 import { AgentStatusBadge } from "./StatusBadge";
 import { Badge, IconButton, Kbd } from "./ui";
 
@@ -22,6 +22,8 @@ interface TitleBarProps {
   onExitFocus: () => void;
 }
 
+/// Window chrome only. The brand lockup lives once in the sidebar; this bar never repeats
+/// a plain-text wordmark.
 export function TitleBar({
   workspace,
   pageLabel,
@@ -37,6 +39,7 @@ export function TitleBar({
   onExitZen,
   onExitFocus,
 }: TitleBarProps) {
+  const { t } = useI18n();
   const windowAction = async (action: "minimize" | "toggleMaximize" | "close") => {
     if (!isTauriRuntime) return;
     try {
@@ -45,26 +48,22 @@ export function TitleBar({
       else if (action === "toggleMaximize") await win.toggleMaximize();
       else await win.close();
     } catch {
-      // Window controls are unavailable only if the webview lost its window; nothing else to do.
+      // The window controls are unavailable only if the webview lost its window.
     }
   };
 
   return (
     <header className={`titlebar${zenMode ? " zen" : ""}`} data-tauri-drag-region onDoubleClick={() => void windowAction("toggleMaximize")}>
       <div className="titlebar-left" data-tauri-drag-region>
-        <span className="titlebar-brand" data-tauri-drag-region>
-          <AxionMark height={22} className="titlebar-mark" />
-          <strong>AXION</strong>
-        </span>
         {!zenMode && canToggleSidebar && (
-          <IconButton icon={PanelLeft} label={sidebarVisible ? "Collapse sidebar" : "Expand sidebar"} onClick={onToggleSidebar} active={sidebarVisible} />
+          <IconButton icon={PanelLeft} label={sidebarVisible ? t("shell.collapse") : t("shell.expand")} onClick={onToggleSidebar} active={sidebarVisible} />
         )}
-        {isDemo() && <Badge tone="warning" title="Browser preview with demo data. Not the real agent.">DEMO PREVIEW</Badge>}
+        {isDemo() && <Badge tone="warning" title={t("shell.demoNote")}>{t("shell.demo")}</Badge>}
       </div>
 
       <div className="titlebar-center" data-tauri-drag-region>
         {zenMode ? (
-          <span className="titlebar-context" data-tauri-drag-region>Zen Mode</span>
+          <span className="titlebar-context" data-tauri-drag-region>Zen</span>
         ) : (
           <span className="titlebar-context" data-tauri-drag-region title={workspace?.path}>
             {workspace ? (
@@ -86,13 +85,13 @@ export function TitleBar({
 
       <div className="titlebar-right">
         {!zenMode && (
-          <span className="titlebar-status" title="Current agent state">
+          <span className="titlebar-status" title="Agent state">
             <AgentStatusBadge status={agentStatus} compact />
           </span>
         )}
         {focusMode && !zenMode && (
           <button type="button" className="mode-chip" onClick={onExitFocus}>
-            Focus Mode <Kbd>Ctrl+Shift+F</Kbd>
+            Focus <Kbd>Ctrl+Shift+F</Kbd>
           </button>
         )}
         {zenMode && (
@@ -101,7 +100,7 @@ export function TitleBar({
           </button>
         )}
         {!zenMode && canToggleInspector && (
-          <IconButton icon={PanelRight} label={inspectorVisible ? "Collapse inspector" : "Expand inspector"} onClick={onToggleInspector} active={inspectorVisible} />
+          <IconButton icon={PanelRight} label={t("shell.inspector")} onClick={onToggleInspector} active={inspectorVisible} />
         )}
         <div className="window-controls">
           <button type="button" className="window-btn" aria-label="Minimize window" title="Minimize" onClick={() => void windowAction("minimize")}>
@@ -117,8 +116,4 @@ export function TitleBar({
       </div>
     </header>
   );
-}
-
-export function pageTitle(workspace: WorkspaceInfo | null): string {
-  return workspace ? "Workspace" : "No workspace";
 }

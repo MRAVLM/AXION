@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ACCENTS } from "./theme";
+import { ACCENTS, applyBackgroundToRoot, BACKGROUND_ORDER, isHexColor } from "./theme";
 import {
   DEFAULT_SETTINGS,
   type AccentId,
   type AxionSettings,
+  type BackgroundId,
   type Pace,
   type ThemeMode,
 } from "./types";
@@ -38,6 +39,8 @@ export function sanitizeSettings(raw: unknown): AxionSettings {
     themeMode,
     accent,
     glass: asBool(record.glass, DEFAULT_SETTINGS.glass),
+    background: asEnum<BackgroundId>(record.background, BACKGROUND_ORDER, DEFAULT_SETTINGS.background),
+    customBackground: typeof record.customBackground === "string" && isHexColor(record.customBackground) ? record.customBackground : DEFAULT_SETTINGS.customBackground,
     reduceMotion: asBool(record.reduceMotion, DEFAULT_SETTINGS.reduceMotion),
     performanceMode: asBool(record.performanceMode, DEFAULT_SETTINGS.performanceMode),
     density: asEnum(record.density, ["compact", "comfortable"] as const, DEFAULT_SETTINGS.density),
@@ -100,7 +103,8 @@ export function useSettings(): SettingsController {
     root.dataset.reduceMotion = settings.reduceMotion ? "on" : "off";
     root.style.setProperty("--font-size-base", `${settings.fontSize}px`);
     root.lang = settings.language === "fa" ? "fa" : "en";
-  }, [settings.density, settings.glass, settings.performanceMode, settings.reduceMotion, settings.fontSize, settings.language]);
+    applyBackgroundToRoot(settings, root);
+  }, [settings.density, settings.glass, settings.performanceMode, settings.reduceMotion, settings.fontSize, settings.language, settings.background, settings.customBackground]);
 
   const update = useCallback((patch: Partial<AxionSettings>) => {
     setSettings((previous) => sanitizeSettings({ ...previous, ...patch, version: 1 }));

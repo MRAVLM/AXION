@@ -88,7 +88,7 @@ form `ui-N` and waits for the client's answer:
 
 | Host method | Params | Client result |
 | --- | --- | --- |
-| `ui.confirm` | `{title, details, operationType}` | `{approved: boolean}` |
+| `ui.confirm` | `{title, details, operationType}` | `{approved: boolean}` (host also accepts raw `true`/`false`; anything else = `false`) |
 | `ui.ask` | `{question}` | string answer |
 | `ui.choice` | `{...options}` | `{selectedId, cancelled}` |
 

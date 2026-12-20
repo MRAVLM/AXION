@@ -13,6 +13,7 @@ export type AgentStatus =
 
 export type AccentId = "titanium" | "violet" | "ocean" | "champagne" | "emerald" | "crimson" | "arctic";
 export type ThemeMode = "ambient" | "fixed";
+export type BackgroundId = "midnight" | "nebula" | "aurora" | "abyss" | "forest" | "ember" | "custom";
 export type PageId = "agent" | "activity" | "projects" | "changes" | "history" | "browser" | "doctor" | "settings" | "about";
 export type Pace = "Step" | "Balanced" | "Batch";
 export type ApprovalMode = "Ask" | "AutoSafe" | "Auto";
@@ -25,6 +26,8 @@ export interface AxionSettings {
   themeMode: ThemeMode;
   accent: AccentId;
   glass: boolean;
+  background: BackgroundId;
+  customBackground: string;
   reduceMotion: boolean;
   performanceMode: boolean;
   density: "compact" | "comfortable";
@@ -48,6 +51,8 @@ export const DEFAULT_SETTINGS: AxionSettings = {
   themeMode: "ambient",
   accent: "titanium",
   glass: true,
+  background: "midnight",
+  customBackground: "#0A0C16",
   reduceMotion: false,
   performanceMode: false,
   density: "comfortable",

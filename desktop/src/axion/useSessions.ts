@@ -114,6 +114,9 @@ export interface SessionsController {
   stopTurn: () => Promise<void>;
   respondUiRequest: (request: UiRequest, result: unknown) => Promise<void>;
   newSession: () => void;
+  openSession: (id: string) => boolean;
+  renameSession: (id: string, title: string) => void;
+  deleteSession: (id: string) => void;
   deleteHistory: (id: string) => void;
   clearHistory: () => void;
 }
@@ -529,12 +532,64 @@ export function useSessions({ pushToast, onFinalized }: SessionsOptions): Sessio
     setWaitingMessage(null);
   }, [setActiveBoth]);
 
-  const deleteHistory = useCallback((id: string) => {
+  const openSession = useCallback(
+    (id: string): boolean => {
+      const current = activeRef.current;
+      if (current && isRunningStatus(current.status)) {
+        toastRef.current({ tone: "warning", title: "Turn is running", message: "Stop the current turn before opening another session." });
+        return false;
+      }
+      if (current?.id === id) return true;
+      const target = historyRef.current.find((session) => session.id === id);
+      if (!target) return false;
+      setActiveBoth({ ...target, status: target.status === "completed" || target.status === "failed" || target.status === "stopped" ? target.status : "idle" });
+      setUiRequests([]);
+      uiRequestsRef.current = [];
+      setWaitingMessage(null);
+      return true;
+    },
+    [setActiveBoth],
+  );
+
+  const renameSession = useCallback((id: string, title: string) => {
+    const clean = title.trim();
+    if (!clean) return;
+    const now = new Date().toISOString();
+    const current = activeRef.current;
+    if (current && current.id === id) {
+      const next = { ...current, title: clean, updatedAt: now };
+      setActiveBoth(next);
+    }
+    const exists = historyRef.current.some((session) => session.id === id);
+    if (exists) {
+      const next = historyRef.current.map((session) => (session.id === id ? { ...session, title: clean, updatedAt: now } : session));
+      historyRef.current = next;
+      setHistory(next);
+      persistHistory(next);
+    }
+  }, [setActiveBoth]);
+
+  const deleteSession = useCallback((id: string) => {
+    const current = activeRef.current;
+    if (current && current.id === id) {
+      if (isRunningStatus(current.status)) {
+        toastRef.current({ tone: "warning", title: "Turn is running", message: "Stop the current turn before deleting this session." });
+        return;
+      }
+      setActiveBoth(null);
+      setUiRequests([]);
+      uiRequestsRef.current = [];
+      setWaitingMessage(null);
+    }
     const next = historyRef.current.filter((session) => session.id !== id);
     historyRef.current = next;
     setHistory(next);
     persistHistory(next);
-  }, []);
+  }, [setActiveBoth]);
+
+  const deleteHistory = useCallback((id: string) => {
+    deleteSession(id);
+  }, [deleteSession]);
 
   const clearHistory = useCallback(() => {
     historyRef.current = [];
@@ -552,10 +607,13 @@ export function useSessions({ pushToast, onFinalized }: SessionsOptions): Sessio
       stopTurn,
       respondUiRequest,
       newSession,
+      openSession,
+      renameSession,
+      deleteSession,
       deleteHistory,
       clearHistory,
     }),
-    [active, history, uiRequests, waitingMessage, sendTurn, stopTurn, respondUiRequest, newSession, deleteHistory, clearHistory],
+    [active, history, uiRequests, waitingMessage, sendTurn, stopTurn, respondUiRequest, newSession, openSession, renameSession, deleteSession, deleteHistory, clearHistory],
   );
 }
 

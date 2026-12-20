@@ -9,23 +9,24 @@ import {
   FolderOpen,
   GitBranch,
   GitCompareArrows,
+  Paperclip,
   PencilLine,
   Plus,
   ShieldAlert,
   Square,
   WifiOff,
+  X,
 } from "lucide-react";
-import { isDemo } from "../bridge";
+import { isDemo, pickFiles } from "../bridge";
+import { useI18n } from "../i18n";
 import { AgentStatusBadge } from "../components/StatusBadge";
 import { MarkdownMessage } from "../components/MarkdownMessage";
 import { DiffViewer } from "../components/DiffViewer";
 import { Modal } from "../components/Modal";
-import { AxionMark } from "../components/Brand";
-import { Badge, Button, EmptyState, Notice, Segmented, cx } from "../components/ui";
-import { messageDirection } from "../text";
-import { STATUS_LABEL } from "../theme";
+import { AxionMark, AxionOrb } from "../components/Brand";
+import { Badge, Button, Notice, Segmented, cx } from "../components/ui";
+import { messageDirection, titleFromRequest } from "../text";
 import type {
-  AccentId,
   AgentMessage,
   AgentStatus,
   AxionSettings,
@@ -37,11 +38,26 @@ import type {
   WorkspaceInfo,
 } from "../types";
 
-const SUGGESTIONS = [
-  "Explain the structure of this workspace and where I should start.",
-  "Review the current Git changes for bugs and regressions.",
-  "Find the cause of the latest failing test and propose a minimal fix.",
-];
+function statusKey(status: AgentStatus): string {
+  switch (status) {
+    case "starting": return "agent.starting";
+    case "thinking": return "agent.thinking";
+    case "executing": return "agent.executing";
+    case "waiting_approval": return "agent.waitingApproval";
+    case "completed": return "agent.completed";
+    case "failed": return "agent.failed";
+    case "stopped": return "agent.stopped";
+    default: return "agent.idle";
+  }
+}
+
+function relativePath(workspacePath: string, filePath: string): string {
+  const normalize = (value: string) => value.replace(/\\/g, "/").replace(/\/+$/, "");
+  const root = normalize(workspacePath);
+  const file = normalize(filePath);
+  if (file.toLowerCase().startsWith(root.toLowerCase() + "/")) return file.slice(root.length + 1);
+  return file.split("/").pop() ?? file;
+}
 
 function MessageItem({
   message,
@@ -56,25 +72,22 @@ function MessageItem({
   onEdit: (text: string) => void;
   onCopy: (text: string) => void;
 }) {
+  const { t } = useI18n();
   const dir = messageDirection(message.content, language);
   if (message.role === "user") {
     return (
       <article className="msg-row user" data-role="user">
         <div className="msg-shell">
-          <div className="msg-meta">
-            <span className="msg-author">You</span>
-            <time dateTime={message.createdAt}>{new Date(message.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</time>
-          </div>
           <div className="msg-user-bubble" dir={dir}>
             <span>{message.content}</span>
           </div>
           <div className="msg-actions">
-            <button type="button" className="msg-action" onClick={() => onCopy(message.content)} title="Copy message">
-              <Copy size={13} aria-hidden /><span>Copy</span>
+            <button type="button" className="msg-action" onClick={() => onCopy(message.content)} title={t("agent.copy")}>
+              <Copy size={12} aria-hidden /><span>{t("agent.copy")}</span>
             </button>
             {canEdit && (
-              <button type="button" className="msg-action" onClick={() => onEdit(message.content)} title="Put this request back in the composer to edit and resend">
-                <PencilLine size={13} aria-hidden /><span>Edit &amp; resend</span>
+              <button type="button" className="msg-action" onClick={() => onEdit(message.content)} title={t("agent.editResend")}>
+                <PencilLine size={12} aria-hidden /><span>{t("agent.editResend")}</span>
               </button>
             )}
           </div>
@@ -84,18 +97,14 @@ function MessageItem({
   }
   return (
     <article className="msg-row assistant" data-role="assistant">
-      <div className="msg-avatar" aria-hidden><AxionMark height={22} /></div>
+      <div className="msg-avatar" aria-hidden><AxionMark height={18} /></div>
       <div className="msg-shell">
-        <div className="msg-meta">
-          <span className="msg-author">AXION</span>
-          <time dateTime={message.createdAt}>{new Date(message.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</time>
-        </div>
         <div className="msg-assistant-card" dir={dir === "rtl" ? "rtl" : "ltr"}>
           <MarkdownMessage text={message.content} />
         </div>
         <div className="msg-actions">
-          <button type="button" className="msg-action" onClick={() => onCopy(message.content)} title="Copy response">
-            <Copy size={13} aria-hidden /><span>Copy</span>
+          <button type="button" className="msg-action" onClick={() => onCopy(message.content)} title={t("agent.copy")}>
+            <Copy size={12} aria-hidden /><span>{t("agent.copy")}</span>
           </button>
         </div>
       </div>
@@ -104,65 +113,34 @@ function MessageItem({
 }
 
 function TurnResultCard({ session, onOpenChanges }: { session: SessionRecord; onOpenChanges: (path?: string) => void }) {
+  const { t } = useI18n();
   const result = session.result;
   if (!result) return null;
-  const cancelled = session.status === "stopped";
-  const stoppedOther = result.stoppedReason && result.errorCode !== "KA_CANCELLED";
   return (
     <section className={`turn-card tone-${session.status}`} aria-label="Execution result">
       <header className="turn-card-head">
         <div className="turn-card-title">
           <span className="turn-dot" aria-hidden />
-          <strong>{cancelled ? "Turn stopped" : stoppedOther ? "Turn ended early" : "Turn completed"}</strong>
-          {result.dryRun && <Badge tone="info"><FlaskConical size={11} aria-hidden />Dry run</Badge>}
+          <strong>{session.status === "stopped" ? t("agent.stopped") : t("agent.turnDone")}</strong>
+          {result.dryRun && <Badge tone="info"><FlaskConical size={10} aria-hidden />{t("agent.dryRun")}</Badge>}
         </div>
-        <div className="turn-card-meta">
-          <span>Turn {result.turn}</span>
-          {result.branch && <span><GitBranch size={12} aria-hidden />{result.branch}</span>}
-        </div>
+        <span className="turn-card-meta">{result.branch || `#${result.turn}`}</span>
       </header>
       {result.summary && <p className="turn-summary" dir="auto">{result.summary}</p>}
-      {stoppedOther && <p className="turn-warning">Stopped before completion: {result.stoppedReason}</p>}
       {result.errorMessage && <Notice tone="error" icon={ShieldAlert}><strong>{result.errorCode ?? "Engine error"}</strong> — {result.errorMessage}</Notice>}
-      <div className="turn-grid">
-        <div><span>Changed files</span><strong>{result.changeSet.length}</strong></div>
-        <div><span>Commits</span><strong>{result.commits.length}</strong></div>
-        <div><span>Auto-approved commands</span><strong>{result.autoApprovedCommands}</strong></div>
-        <div><span>Confirmed commands</span><strong>{result.confirmedCommands}</strong></div>
-        {result.timings && <div className="wide"><span>Timings</span><strong className="mono">{result.timings}</strong></div>}
-      </div>
       {result.changeSet.length > 0 && (
         <div className="turn-changes">
-          <div className="turn-block-label">Changes reported by Core</div>
-          <ul>
-            {result.changeSet.map((change) => (
-              <li key={`${change.kind}-${change.path}`}>
-                <button type="button" className="turn-change" onClick={() => onOpenChanges(change.path)} title="Open in Changes">
-                  <Badge tone={change.kind === "delete" ? "error" : change.kind === "create" ? "success" : "info"}>{change.kind}</Badge>
-                  <span className="mono">{change.path}</span>
-                  <FileDiff size={13} aria-hidden />
-                </button>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-      {result.diffStat && (
-        <details className="turn-diffstat">
-          <summary>Diff stat</summary>
-          <pre>{result.diffStat}</pre>
-        </details>
-      )}
-      {result.commits.length > 0 && (
-        <div className="turn-changes">
-          <div className="turn-block-label">Commits</div>
-          <ul className="commit-list">
-            {result.commits.map((commit) => <li key={commit} className="mono">{commit}</li>)}
-          </ul>
+          {result.changeSet.map((change) => (
+            <button key={`${change.kind}-${change.path}`} type="button" className="turn-change" onClick={() => onOpenChanges(change.path)} title={t("agent.reviewChanges")}>
+              <Badge tone={change.kind === "delete" ? "error" : change.kind === "create" ? "success" : "info"}>{change.kind}</Badge>
+              <span className="mono">{change.path}</span>
+              <FileDiff size={12} aria-hidden />
+            </button>
+          ))}
         </div>
       )}
       <footer className="turn-card-foot">
-        <Button size="sm" variant="secondary" icon={GitCompareArrows} onClick={() => onOpenChanges(result.changeSet[0]?.path)}>Review changes</Button>
+        <Button size="sm" variant="secondary" icon={GitCompareArrows} onClick={() => onOpenChanges(result.changeSet[0]?.path)}>{t("agent.reviewChanges")}</Button>
       </footer>
     </section>
   );
@@ -173,7 +151,6 @@ interface AgentPageProps {
   host: HostStatus | null;
   hostLoading: boolean;
   settings: AxionSettings;
-  accent: AccentId;
   active: SessionRecord | null;
   waitingMessage: string | null;
   agentStatus: AgentStatus;
@@ -208,10 +185,12 @@ export function AgentPage({
   onOpenDoctor,
   onToast,
 }: AgentPageProps) {
+  const { t, lang } = useI18n();
   const [draft, setDraft] = useState("");
   const [pace, setPace] = useState<Pace>(settings.defaultPace);
   const [dryRun, setDryRun] = useState(settings.dryRunDefault);
   const [verbose, setVerbose] = useState(settings.verbose);
+  const [attached, setAttached] = useState<string[]>([]);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const stickRef = useRef(true);
@@ -219,18 +198,18 @@ export function AgentPage({
   useEffect(() => setPace(settings.defaultPace), [settings.defaultPace]);
   useEffect(() => setDryRun(settings.dryRunDefault), [settings.dryRunDefault]);
   useEffect(() => setVerbose(settings.verbose), [settings.verbose]);
+  useEffect(() => { setAttached([]); }, [workspace?.path]);
 
   const running = agentStatus === "starting" || agentStatus === "thinking" || agentStatus === "executing" || agentStatus === "waiting_approval";
   const hostReady = Boolean(host?.running);
   const canSend = Boolean(workspace) && hostReady && !running && draft.trim().length > 0;
   const draftDir = messageDirection(draft, settings.language);
 
-  // Auto-size the composer up to a comfortable maximum.
   useEffect(() => {
     const node = textareaRef.current;
     if (!node) return;
     node.style.height = "auto";
-    node.style.height = `${Math.min(node.scrollHeight, 220)}px`;
+    node.style.height = `${Math.min(node.scrollHeight, 180)}px`;
   }, [draft]);
 
   const messageCount = active?.messages.length ?? 0;
@@ -241,31 +220,50 @@ export function AgentPage({
     if (node) node.scrollTop = node.scrollHeight;
   }, [messageCount, activityCount, active?.status, waitingMessage]);
 
+  const suggestions = [t("agent.suggestion1"), t("agent.suggestion2"), t("agent.suggestion3")];
+
   const submit = useCallback(() => {
     if (!workspace || !canSend) return;
     const text = draft.trim();
     if (!text) return;
+    const context = attached.length > 0
+      ? `\n\n${t("agent.contextFiles")}: ${attached.map((file) => `\`${file}\``).join(", ")}`
+      : "";
     setDraft("");
+    setAttached([]);
     stickRef.current = true;
-    void onSend(workspace, text, { dryRun, pace, verbose });
-  }, [canSend, draft, dryRun, onSend, pace, verbose, workspace]);
+    void onSend(workspace, text + context, { dryRun, pace, verbose });
+  }, [attached, canSend, draft, dryRun, onSend, pace, t, verbose, workspace]);
 
   const copyText = useCallback(
-    async (text: string, label: string) => {
+    async (text: string) => {
       try {
         await navigator.clipboard.writeText(text);
-        onToast({ tone: "success", title: `${label} copied` });
+        onToast({ tone: "success", title: t("agent.copied") });
       } catch {
-        onToast({ tone: "warning", title: "Clipboard unavailable", message: "The system clipboard could not be written." });
+        onToast({ tone: "warning", title: "Clipboard unavailable" });
       }
     },
-    [onToast],
+    [onToast, t],
   );
 
   const editMessage = useCallback((text: string) => {
     setDraft(text);
     textareaRef.current?.focus();
   }, []);
+
+  const addFiles = useCallback(async () => {
+    if (!workspace) return;
+    try {
+      const picked = await pickFiles();
+      if (picked.length === 0) return;
+      const next = picked.map((file) => relativePath(workspace.path, file));
+      setAttached((current) => Array.from(new Set([...current, ...next])).slice(0, 12));
+      if (!isDemo()) onToast({ tone: "info", title: t("agent.addFiles"), message: t("agent.filesHint") });
+    } catch {
+      onToast({ tone: "warning", title: t("agent.noFilesPicked") });
+    }
+  }, [onToast, t, workspace]);
 
   const latestResultShown = Boolean(active?.result || active?.error);
   const pendingCount = active?.previews.length ?? 0;
@@ -275,35 +273,21 @@ export function AgentPage({
       <header className="page-header agent-header">
         <div className="agent-header-main">
           <div className="agent-header-title">
-            <h1 title={active?.title}>{active ? active.title : workspace ? `Work with ${workspace.name}` : "Agent Workspace"}</h1>
+            <h1 title={active?.title}>{active && active.messages.length > 0 ? active.title : workspace ? workspace.name : "AXION"}</h1>
             <div className="agent-header-sub">
               <AgentStatusBadge status={agentStatus} />
-              {workspace && (
+              {workspace?.capabilities?.currentBranch && (
                 <span className="header-context" title={workspace.path}>
-                  <FolderOpen size={13} aria-hidden />
-                  <span>{workspace.name}</span>
-                  {workspace.capabilities?.currentBranch && (
-                    <>
-                      <span className="dot-sep">·</span>
-                      <GitBranch size={12} aria-hidden />
-                      <span className="mono">{workspace.capabilities.currentBranch}</span>
-                    </>
-                  )}
+                  <GitBranch size={12} aria-hidden /><span className="mono">{workspace.capabilities.currentBranch}</span>
                 </span>
               )}
             </div>
           </div>
           <div className="agent-header-actions">
-            <Button size="sm" variant="secondary" icon={GitCompareArrows} onClick={() => onOpenChanges()} title="Review workspace changes">
-              Changes
-            </Button>
-            <Button size="sm" variant="ghost" icon={Plus} onClick={onNewSession} disabled={running || !active} title="Start a new session">
-              New session
-            </Button>
+            <Button size="sm" variant="ghost" icon={GitCompareArrows} onClick={() => onOpenChanges()} title={t("agent.changes")}>{t("agent.changes")}</Button>
+            <Button size="sm" variant="secondary" icon={Plus} onClick={onNewSession} disabled={running} title={t("agent.newSession")}>{t("agent.newSession")}</Button>
             {running && (
-              <Button size="sm" variant="danger" icon={CircleStop} onClick={() => void onStop()} title="Stop the current turn">
-                Stop
-              </Button>
+              <Button size="sm" variant="danger" icon={CircleStop} onClick={() => void onStop()} title={t("agent.stop")}>{t("agent.stop")}</Button>
             )}
           </div>
         </div>
@@ -312,15 +296,15 @@ export function AgentPage({
       {!hostReady && !hostLoading && (
         <div className="agent-banner">
           <Notice tone="error" icon={WifiOff}>
-            <strong>Runtime host is offline.</strong>{" "}
-            {host?.error ?? "The KeylessAgent host did not start."}{" "}
-            <button type="button" className="link-btn" onClick={onOpenDoctor}>Open Doctor<ArrowUp size={12} aria-hidden className="rotate-45" /></button>
+            <strong>{t("shell.runtimeOff")}.</strong>{" "}
+            {host?.error ?? ""}{" "}
+            <button type="button" className="link-btn" onClick={onOpenDoctor}>{t("nav.doctor")}</button>
           </Notice>
         </div>
       )}
       {hostReady && host?.probe && host.probe.capabilities.fakeChat && (
         <div className="agent-banner">
-          <Notice tone="error" icon={ShieldAlert}><strong>Unsupported runtime:</strong> this host reports a fake chat engine. AXION refuses to present fake replies as real work.</Notice>
+          <Notice tone="error" icon={ShieldAlert}><strong>Unsupported runtime:</strong> fake chat engine detected.</Notice>
         </div>
       )}
 
@@ -334,53 +318,31 @@ export function AgentPage({
       >
         {!workspace ? (
           <div className="agent-empty-wrap">
-            <EmptyState
-              icon={FolderGit2}
-              title="Open a workspace to begin"
-              message="AXION needs a project folder. KeylessAgent Core inspects the workspace, protects its default branches and keeps backups before changing files."
-              action={
-                <div className="btn-row center">
-                  <Button variant="primary" icon={FolderOpen} onClick={onBrowse}>Open folder</Button>
-                  <Button variant="secondary" icon={FolderGit2} onClick={onOpenProjects}>Projects</Button>
-                </div>
-              }
-            />
-            <div className="hero-note">
-              <AxionMark height={18} />
-              <span>No workspace is changed until you send a request and approve any operation Core asks about.</span>
+            <AxionOrb size={128} />
+            <h2>{t("agent.openWsTitle")}</h2>
+            <p>{t("agent.openWsDesc")}</p>
+            <div className="btn-row center">
+              <Button variant="primary" icon={FolderOpen} onClick={onBrowse}>{t("projects.openFolder")}</Button>
+              <Button variant="secondary" icon={FolderGit2} onClick={onOpenProjects}>{t("nav.projects")}</Button>
             </div>
           </div>
         ) : !active || active.messages.length === 0 ? (
           <div className="agent-hero">
-            <div className="hero-mark" aria-hidden>
-              <span className="hero-ring r1" />
-              <span className="hero-ring r2" />
-              <AxionMark height={64} />
-            </div>
-            <h2>What should AXION build?</h2>
-            <p>
-              Work in <strong>{workspace.name}</strong> on branch <code>{workspace.capabilities?.currentBranch || "—"}</code>. Requests run through KeylessAgent Core and your authenticated DeepSeek browser session.
-            </p>
+            <AxionOrb size={154} />
+            <h2>{t("agent.heroTitle")}</h2>
+            <p>{t("agent.heroSub", { name: workspace.name, branch: workspace.capabilities?.currentBranch || "—" })}</p>
             <div className="suggestion-list">
-              {SUGGESTIONS.map((suggestion) => (
+              {suggestions.map((suggestion) => (
                 <button
                   key={suggestion}
                   type="button"
                   className="suggestion"
-                  onClick={() => {
-                    setDraft(suggestion);
-                    textareaRef.current?.focus();
-                  }}
+                  onClick={() => { setDraft(suggestion); textareaRef.current?.focus(); }}
                 >
                   <span>{suggestion}</span>
-                  <ArrowUp size={14} aria-hidden />
+                  <ArrowUp size={13} aria-hidden />
                 </button>
               ))}
-            </div>
-            <div className="hero-facts">
-              <span><ShieldAlert size={13} aria-hidden />Approvals stay with Core</span>
-              <span><FileDiff size={13} aria-hidden />Review before commit</span>
-              <span><FlaskConical size={13} aria-hidden />Dry run available</span>
             </div>
           </div>
         ) : (
@@ -392,23 +354,21 @@ export function AgentPage({
                 language={settings.language}
                 canEdit={!running && message.role === "user" && index === active.messages.length - 1}
                 onEdit={editMessage}
-                onCopy={(text) => void copyText(text, "Message")}
+                onCopy={(text) => void copyText(text)}
               />
             ))}
 
             {active.activities.length > 0 && (
               <details className="inline-activity" open={running || undefined}>
                 <summary>
-                  <span>Engine activity</span>
+                  <span>{t("agent.activity")}</span>
                   <span className="count-pill">{active.activities.length}</span>
-                  <span className="inline-activity-hint">Real events from KeylessAgent Core</span>
                 </summary>
                 <ol className="mini-activity-list">
-                  {active.activities.slice(-8).map((activity) => (
+                  {active.activities.slice(-6).map((activity) => (
                     <li key={activity.id} className={`mini-activity state-${activity.status}`}>
                       <span className="mini-dot" aria-hidden />
                       <span className="mini-desc">{activity.description}</span>
-                      <span className="mini-status">{activity.status.replace("_", " ")}</span>
                     </li>
                   ))}
                 </ol>
@@ -417,13 +377,13 @@ export function AgentPage({
 
             {running && (
               <div className="thinking-row" role="status" aria-live="polite">
-                <span className="thinking-pulse" aria-hidden><AxionMark height={24} /></span>
+                <span className="thinking-pulse" aria-hidden><AxionMark height={20} /></span>
                 <div className="thinking-copy">
-                  <strong>{STATUS_LABEL[agentStatus === "waiting_approval" ? "waiting_approval" : agentStatus]}</strong>
+                  <strong>{t(statusKey(agentStatus))}</strong>
                   <span>
                     {agentStatus === "waiting_approval"
-                      ? "Your decision is needed in the approval dialog."
-                      : waitingMessage || (agentStatus === "executing" ? "Executing the approved changes in the workspace…" : agentStatus === "starting" ? "Preparing the KeylessAgent session…" : "Waiting for the model reply through the browser session…")}
+                      ? t("agent.waitApprovalNote")
+                      : waitingMessage || (agentStatus === "executing" ? t("agent.executing") : agentStatus === "starting" ? t("agent.connecting") : t("agent.workingNote"))}
                   </span>
                 </div>
                 <span className="typing-dots" aria-hidden><i /><i /><i /></span>
@@ -432,11 +392,8 @@ export function AgentPage({
 
             {pendingCount > 0 && (
               <div className="preview-banner">
-                <FileDiff size={15} aria-hidden />
-                <div>
-                  <strong>{pendingCount} change preview{pendingCount === 1 ? "" : "s"} from KeylessAgent Core</strong>
-                  <span>Review the diff from the Inspector. Approval is requested separately by Core; opening a preview never approves it.</span>
-                </div>
+                <FileDiff size={14} aria-hidden />
+                <span>{pendingCount} preview{pendingCount === 1 ? "" : "s"}</span>
               </div>
             )}
 
@@ -445,13 +402,13 @@ export function AgentPage({
                 {active.error && active.status === "failed" && (
                   <div className="turn-error" role="alert">
                     <Notice tone="error" icon={ShieldAlert}>
-                      <strong>Turn failed{active.error.code ? ` · ${active.error.code}` : ""}</strong>
+                      <strong>{t("agent.failed")}{active.error.code ? ` · ${active.error.code}` : ""}</strong>
                       <p>{active.error.message}</p>
                     </Notice>
                   </div>
                 )}
                 {active.status === "stopped" && !active.result && (
-                  <Notice tone="info" icon={Square}><strong>Stopped.</strong> {active.error?.message ?? "The turn was cancelled before it finished."}</Notice>
+                  <Notice tone="info" icon={Square}><strong>{t("agent.stopped")}.</strong> {active.error?.message ?? ""}</Notice>
                 )}
                 <TurnResultCard session={active} onOpenChanges={onOpenChanges} />
               </>
@@ -462,6 +419,19 @@ export function AgentPage({
 
       <div className="composer-area">
         <div className={cx("composer glass", running && "running", !hostReady && "offline")}>
+          {attached.length > 0 && (
+            <div className="composer-files">
+              {attached.map((file) => (
+                <span key={file} className="file-chip" title={file}>
+                  <Paperclip size={11} aria-hidden />
+                  <span className="mono">{file}</span>
+                  <button type="button" onClick={() => setAttached((current) => current.filter((entry) => entry !== file))} aria-label={`Remove ${file}`}>
+                    <X size={11} aria-hidden />
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
           <textarea
             ref={textareaRef}
             className="composer-input"
@@ -476,27 +446,30 @@ export function AgentPage({
             }}
             rows={1}
             disabled={!workspace || running}
-            placeholder={
-              !workspace
-                ? "Open a workspace to start a session…"
-                : running
-                  ? "AXION is working. Stop the turn to send another request…"
-                  : "Describe what to build, fix or explain…"
-            }
+            placeholder={!workspace ? t("agent.placeholderNoWs") : running ? t("agent.placeholderRunning") : t("agent.placeholder")}
             aria-label="Message to AXION"
           />
           <div className="composer-bar">
             <div className="composer-controls">
-              <div className="pace-control" title="Execution pace passed to KeylessAgent Core for this turn">
-                <span className="control-label">Pace</span>
+              <button
+                type="button"
+                className="composer-tool"
+                onClick={() => void addFiles()}
+                disabled={!workspace || running}
+                title={t("agent.addFiles")}
+                aria-label={t("agent.addFiles")}
+              >
+                <Paperclip size={15} aria-hidden />
+              </button>
+              <div className="pace-control" title={t("agent.pace")}>
                 <Segmented<Pace>
-                  ariaLabel="Execution pace"
+                  ariaLabel={t("agent.pace")}
                   value={pace}
                   onChange={setPace}
                   options={[
-                    { value: "Step", label: "Step" },
-                    { value: "Balanced", label: "Balanced" },
-                    { value: "Batch", label: "Batch" },
+                    { value: "Step", label: t("settings.paceStep") },
+                    { value: "Balanced", label: t("settings.paceBalanced") },
+                    { value: "Batch", label: t("settings.paceBatch") },
                   ]}
                 />
               </div>
@@ -506,9 +479,9 @@ export function AgentPage({
                 aria-pressed={dryRun}
                 disabled={running || !workspace}
                 onClick={() => setDryRun((value) => !value)}
-                title="Ask KeylessAgent Core to preview the plan without applying workspace changes or running commands."
+                title={t("agent.dryRun")}
               >
-                <FlaskConical size={13} aria-hidden /><span>Dry run</span>
+                <FlaskConical size={12} aria-hidden /><span>{t("agent.dryRun")}</span>
               </button>
               <button
                 type="button"
@@ -516,57 +489,40 @@ export function AgentPage({
                 aria-pressed={verbose}
                 disabled={running || !workspace}
                 onClick={() => setVerbose((value) => !value)}
-                title="Include diagnostic detail in the runtime output for this turn."
+                title={t("agent.verbose")}
               >
-                Verbose
+                {t("agent.verbose")}
               </button>
             </div>
             <div className="composer-submit">
               {running ? (
-                <Button variant="danger" icon={CircleStop} onClick={() => void onStop()} title="Stop the running turn (Core cancels and cleans up)">
-                  Stop
-                </Button>
+                <Button variant="danger" icon={CircleStop} onClick={() => void onStop()} title={t("agent.stop")}>{t("agent.stop")}</Button>
               ) : (
-                <Button variant="primary" icon={ArrowUp} onClick={submit} disabled={!canSend} title="Send (Enter)">
-                  Send
-                </Button>
+                <Button variant="primary" icon={ArrowUp} onClick={submit} disabled={!canSend} title={t("agent.send")}>{t("agent.send")}</Button>
               )}
             </div>
           </div>
         </div>
         <div className="composer-hint">
-          <span><kbd className="kbd">Enter</kbd> send · <kbd className="kbd">Shift</kbd>+<kbd className="kbd">Enter</kbd> new line</span>
-          <span className="composer-hint-right">
-            {isDemo() && <Badge tone="warning">Demo preview — replies are not real</Badge>}
-            {workspace && !running && <span>Dry run {dryRun ? "on" : "off"} · Verbose {verbose ? "on" : "off"}</span>}
-          </span>
+          <span>{lang === "fa" ? "Enter ارسال · Shift+Enter خط جدید" : "Enter to send · Shift+Enter new line"}</span>
+          {isDemo() && <Badge tone="warning">{t("shell.demoNote")}</Badge>}
         </div>
       </div>
 
       <Modal
         open={preview !== null}
-        title={preview ? `Preview: ${preview.path}` : "Preview"}
-        subtitle="Change preview reported by KeylessAgent Core. Opening this viewer does not approve or apply it."
+        title={preview ? preview.path : "Preview"}
+        subtitle={preview?.kind}
         onClose={onClosePreview}
         size="lg"
-        footer={<Button variant="secondary" onClick={onClosePreview}>Close preview</Button>}
+        footer={<Button variant="secondary" onClick={onClosePreview}>{t("agent.close")}</Button>}
       >
         {preview && (
-          <>
-            <div className="approval-meta">
-              <span>Core operation</span>
-              <Badge tone="info">{preview.kind}</Badge>
-            </div>
-            {preview.oldContent === null && preview.newContent === null ? (
-              <Notice tone="info">Core sent a preview event without content for this operation. The full change will be visible in Git after Core applies it.</Notice>
-            ) : (
-              <DiffViewer
-                fileName={preview.path}
-                oldText={preview.oldContent ?? ""}
-                newText={preview.newContent ?? ""}
-              />
-            )}
-          </>
+          preview.oldContent === null && preview.newContent === null ? (
+            <Notice tone="info">{titleFromRequest(preview.path)}</Notice>
+          ) : (
+            <DiffViewer fileName={preview.path} oldText={preview.oldContent ?? ""} newText={preview.newContent ?? ""} />
+          )
         )}
       </Modal>
     </div>

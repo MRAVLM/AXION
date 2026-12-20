@@ -4,33 +4,40 @@ import {
   AlertTriangle,
   Check,
   Cpu,
-  DatabaseBackup,
   FolderGit2,
   Globe,
-  HardDrive,
   Info,
   Languages,
   LayoutGrid,
   Palette,
   RefreshCw,
   RotateCcw,
-  Settings2,
-  ShieldCheck,
   SlidersHorizontal,
   Sparkles,
   Terminal,
   Trash2,
-  Type,
   Wrench,
 } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 import { call, normalizeBridgeError } from "../bridge";
+import { useI18n } from "../i18n";
 import { Badge, Button, Notice, SectionHeader, Segmented, Toggle, cx } from "../components/ui";
-import { ACCENTS, ACCENT_ORDER, STATUS_ACCENT, STATUS_LABEL } from "../theme";
+import {
+  ACCENTS,
+  ACCENT_ORDER,
+  BACKGROUNDS,
+  BACKGROUND_ORDER,
+  STATUS_ACCENT,
+  STATUS_LABEL,
+  backgroundForSettings,
+  isHexColor,
+} from "../theme";
 import type {
   AccentId,
   AgentStatus,
   ApprovalMode,
   AxionSettings,
+  BackgroundId,
   HostStatus,
   KeylessConfig,
   Pace,
@@ -38,16 +45,15 @@ import type {
   WorkspaceInfo,
 } from "../types";
 
-type SettingsSection = "general" | "appearance" | "agent" | "workspace" | "browser" | "security" | "advanced";
+type SettingsSection = "general" | "appearance" | "agent" | "workspace" | "browser" | "advanced";
 
-const SECTIONS: Array<{ id: SettingsSection; label: string; icon: typeof Settings2 }> = [
-  { id: "general", label: "General", icon: SlidersHorizontal },
-  { id: "appearance", label: "Appearance", icon: Palette },
-  { id: "agent", label: "Agent", icon: Cpu },
-  { id: "workspace", label: "Workspace", icon: FolderGit2 },
-  { id: "browser", label: "Browser", icon: Globe },
-  { id: "security", label: "Security", icon: ShieldCheck },
-  { id: "advanced", label: "Advanced", icon: Wrench },
+const SECTIONS: Array<{ id: SettingsSection; labelKey: string; icon: LucideIcon }> = [
+  { id: "general", labelKey: "settings.general", icon: SlidersHorizontal },
+  { id: "appearance", labelKey: "settings.appearance", icon: Palette },
+  { id: "agent", labelKey: "settings.agent", icon: Cpu },
+  { id: "workspace", labelKey: "settings.workspace", icon: FolderGit2 },
+  { id: "browser", labelKey: "settings.browser", icon: Globe },
+  { id: "advanced", labelKey: "settings.advanced", icon: Wrench },
 ];
 
 export const APP_VERSION = "1.0.0";
@@ -83,7 +89,7 @@ function Row({ title, description, children, stack = false }: { title: string; d
 }
 
 function ChipList({ items, tone = "neutral" }: { items: string[]; tone?: "neutral" | "accent" | "warning" | "error" }) {
-  if (items.length === 0) return <span className="inspector-muted">None configured</span>;
+  if (items.length === 0) return <span className="inspector-muted">—</span>;
   return (
     <div className="chip-list">
       {items.map((item) => <Badge key={item} tone={tone}>{item}</Badge>)}
@@ -108,6 +114,7 @@ export function SettingsPage({
   onOpenBrowser,
   onOpenAbout,
 }: SettingsPageProps) {
+  const { t, lang } = useI18n();
   const [section, setSection] = useState<SettingsSection>("general");
   const [approvalMode, setApprovalMode] = useState<ApprovalMode>(workspace?.config.mode ?? "Ask");
   const [modeBusy, setModeBusy] = useState(false);
@@ -132,10 +139,10 @@ export function SettingsPage({
     setModeBusy(true);
     try {
       await call<KeylessConfig>("config.set_approval_mode", { path: workspace.path, mode: approvalMode });
-      pushToast({ tone: "success", title: "Approval mode saved", message: `keyless.json in ${workspace.name} now uses ${approvalMode}. Protected branches remain enforced by Core.` });
+      pushToast({ tone: "success", title: t("settings.saved"), message: `${workspace.name} · ${approvalMode}` });
       await onWorkspaceRefresh(true);
     } catch (caught) {
-      pushToast({ tone: "error", title: "Could not save approval mode", message: normalizeBridgeError(caught).message });
+      pushToast({ tone: "error", title: t("agent.failed"), message: normalizeBridgeError(caught).message });
     } finally {
       setModeBusy(false);
     }
@@ -152,10 +159,10 @@ export function SettingsPage({
         reuseExistingTab: reuseDraft,
       });
       update({ browserChromePath: chromeDraft, browserAutoLaunch: autoDraft, browserReuseTab: reuseDraft });
-      pushToast({ tone: "success", title: "Browser options saved", message: "The workspace keyless.json was updated through KeylessAgent Core." });
+      pushToast({ tone: "success", title: t("settings.saved") });
       await onWorkspaceRefresh(true);
     } catch (caught) {
-      pushToast({ tone: "error", title: "Could not save browser options", message: normalizeBridgeError(caught).message });
+      pushToast({ tone: "error", title: t("agent.failed"), message: normalizeBridgeError(caught).message });
     } finally {
       setBrowserBusy(false);
     }
@@ -165,26 +172,38 @@ export function SettingsPage({
     setRestarting(true);
     try {
       await onRestartHost();
-      pushToast({ tone: "success", title: "Runtime host restarted" });
+      pushToast({ tone: "success", title: t("settings.restartHost") });
     } finally {
       setRestarting(false);
     }
   };
 
   const config = workspace?.config ?? null;
+  const customHex = isHexColor(settings.customBackground) ? settings.customBackground : "#0A0C16";
+  const backgroundName = (id: BackgroundId) => (lang === "fa" ? BACKGROUNDS[id].faLabel : BACKGROUNDS[id].label);
+  const modeLabel = (mode: ApprovalMode) => {
+    if (lang !== "fa") return mode;
+    return mode === "Ask" ? "پرسش" : mode === "AutoSafe" ? "ایمن خودکار" : "خودکار";
+  };
 
   return (
     <div className="page settings-page">
-      <SectionHeader title="Settings" description="UI preferences are stored locally. Engine configuration is written to the open workspace's keyless.json through KeylessAgent Core." />
+      <SectionHeader title={t("settings.title")} description={t("settings.subtitle")} />
 
       <div className="settings-layout">
-        <nav className="settings-nav glass-subtle" aria-label="Settings sections">
+        <nav className="settings-nav glass-subtle" aria-label={t("settings.title")}>
           {SECTIONS.map((item) => {
             const Icon = item.icon;
             return (
-              <button key={item.id} type="button" className={cx("settings-nav-item", section === item.id && "active")} aria-current={section === item.id ? "page" : undefined} onClick={() => setSection(item.id)}>
+              <button
+                key={item.id}
+                type="button"
+                className={cx("settings-nav-item", section === item.id && "active")}
+                aria-current={section === item.id ? "page" : undefined}
+                onClick={() => setSection(item.id)}
+              >
                 <Icon size={16} strokeWidth={1.85} aria-hidden />
-                <span>{item.label}</span>
+                <span>{t(item.labelKey)}</span>
               </button>
             );
           })}
@@ -192,56 +211,106 @@ export function SettingsPage({
 
         <div className="settings-content glass-subtle">
           {section === "general" && (
-            <section className="settings-section" aria-label="General settings">
-              <h3>General</h3>
-              <Row title="Language" description="Controls AXION's document direction and Unicode handling. Messages also auto-detect Persian or English text when set to Auto.">
-                <div className="select-with-icon"><Languages size={15} aria-hidden /><select className="input select" value={settings.language} onChange={(event) => update({ language: event.target.value as AxionSettings["language"] })} aria-label="Language">
-                  <option value="auto">Auto-detect</option>
-                  <option value="en">English (LTR)</option>
-                  <option value="fa">فارسی (RTL)</option>
-                </select></div>
+            <section className="settings-section" aria-label={t("settings.general")}>
+              <h3>{t("settings.general")}</h3>
+              <Row title={t("settings.language")} description={t("settings.languageDesc")}>
+                <div className="select-with-icon">
+                  <Languages size={15} aria-hidden />
+                  <select
+                    className="input select"
+                    value={settings.language}
+                    onChange={(event) => update({ language: event.target.value as AxionSettings["language"] })}
+                    aria-label={t("settings.language")}
+                  >
+                    <option value="auto">{t("settings.langAuto")}</option>
+                    <option value="en">{t("settings.langEn")}</option>
+                    <option value="fa">{t("settings.langFa")}</option>
+                  </select>
+                </div>
               </Row>
-              <Row title="Startup behavior" description="What AXION opens after the runtime host connects.">
+              <Row title={t("settings.startup")}>
                 <Segmented<AxionSettings["startup"]>
-                  ariaLabel="Startup behavior"
+                  ariaLabel={t("settings.startup")}
                   value={settings.startup}
                   onChange={(startup) => update({ startup })}
-                  options={[{ value: "last", label: "Last workspace" }, { value: "projects", label: "Projects page" }]}
+                  options={[{ value: "last", label: t("settings.startupLast") }, { value: "projects", label: t("settings.startupProjects") }]}
                 />
               </Row>
-              <Row title="UI density" description="Balanced density is the fixed design default. Compact tightens spacing for smaller screens.">
+              <Row title={t("settings.density")}>
                 <Segmented<AxionSettings["density"]>
-                  ariaLabel="UI density"
+                  ariaLabel={t("settings.density")}
                   value={settings.density}
                   onChange={(density) => update({ density })}
-                  options={[{ value: "comfortable", label: "Balanced", icon: LayoutGrid }, { value: "compact", label: "Compact", icon: LayoutGrid }]}
+                  options={[{ value: "comfortable", label: t("settings.densityBalanced"), icon: LayoutGrid }, { value: "compact", label: t("settings.densityCompact"), icon: LayoutGrid }]}
                 />
               </Row>
-              <Row title="Reduce motion" description="Removes transition, pulse and ambient motion while keeping every control usable.">
-                <Toggle checked={settings.reduceMotion} onChange={(reduceMotion) => update({ reduceMotion })} label="Reduce motion" description="Also follows the system prefers-reduced-motion setting." />
+              <Row title={t("settings.fontSize")}>
+                <Segmented<string>
+                  ariaLabel={t("settings.fontSize")}
+                  value={String(settings.fontSize)}
+                  onChange={(value) => update({ fontSize: Number(value) })}
+                  options={[{ value: "13", label: "13" }, { value: "14", label: "14" }, { value: "16", label: "16" }]}
+                />
               </Row>
-              <Row title="Performance mode" description="Disables glass blur and decorative effects, shortens transitions and reduces shadow work. Core functionality is unchanged.">
-                <Toggle checked={settings.performanceMode} onChange={(performanceMode) => update({ performanceMode })} label="Performance mode" description="Recommended on software-rendered or remote desktops." />
+              <Row title={t("settings.reduceMotion")} description={t("settings.reduceMotionDesc")}>
+                <Toggle checked={settings.reduceMotion} onChange={(reduceMotion) => update({ reduceMotion })} label={t("settings.reduceMotion")} />
               </Row>
-              <Notice tone="info" icon={Info}>
-                Window dragging, native window controls and fullscreen are handled by Tauri. AXION never simulates window chrome.
-              </Notice>
+              <Row title={t("settings.performance")} description={t("settings.performanceDesc")}>
+                <Toggle checked={settings.performanceMode} onChange={(performanceMode) => update({ performanceMode })} label={t("settings.performance")} />
+              </Row>
             </section>
           )}
 
           {section === "appearance" && (
-            <section className="settings-section" aria-label="Appearance settings">
-              <h3>Appearance</h3>
-              <Row title="Theme mode" description="Dynamic Ambient follows the real agent state through the Ambient Theme Engine. Fixed Accent keeps one color.">
+            <section className="settings-section" aria-label={t("settings.appearance")}>
+              <h3>{t("settings.appearance")}</h3>
+              <Row title={t("settings.themeMode")} description={t("settings.themeModeDesc")}>
                 <Segmented<AxionSettings["themeMode"]>
-                  ariaLabel="Theme mode"
+                  ariaLabel={t("settings.themeMode")}
                   value={settings.themeMode}
                   onChange={(themeMode) => update({ themeMode })}
-                  options={[{ value: "ambient", label: "Dynamic Ambient", icon: Sparkles }, { value: "fixed", label: "Fixed Accent", icon: Palette }]}
+                  options={[{ value: "ambient", label: t("settings.ambient"), icon: Sparkles }, { value: "fixed", label: t("settings.fixed"), icon: Palette }]}
                 />
               </Row>
-              <Row title="Accent color" description="Used in Fixed Accent mode. Choosing a swatch switches to Fixed Accent; switch back to Dynamic Ambient at any time." stack>
-                <div className="accent-grid" role="radiogroup" aria-label="Accent color">
+              <Row title={t("settings.background")} description={t("settings.backgroundDesc")} stack>
+                <div className="bg-picker" role="radiogroup" aria-label={t("settings.background")}>
+                  {BACKGROUND_ORDER.map((id) => {
+                    const preview = backgroundForSettings({ background: id, customBackground: customHex });
+                    const selected = settings.background === id;
+                    return (
+                      <button
+                        key={id}
+                        type="button"
+                        role="radio"
+                        aria-checked={selected}
+                        className={cx("bg-option", selected && "selected")}
+                        onClick={() => update({ background: id })}
+                        title={backgroundName(id)}
+                      >
+                        <span className="bg-swatch" style={{ background: `radial-gradient(circle at 30% 20%, ${preview.glow}55, transparent 60%), linear-gradient(160deg, ${preview.top}, ${preview.base})` } as CSSProperties} />
+                        <span className="bg-option-label">{backgroundName(id)}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="custom-bg-row">
+                  <label htmlFor="axion-custom-bg">{t("settings.customColor")}</label>
+                  <input
+                    id="axion-custom-bg"
+                    type="color"
+                    className="color-input"
+                    value={customHex}
+                    onChange={(event) => update({ background: "custom", customBackground: event.target.value.toUpperCase() })}
+                    aria-label={t("settings.customColor")}
+                  />
+                  <code>{customHex}</code>
+                  {settings.background === "custom" ? <Badge tone="accent">{backgroundName("custom")}</Badge> : (
+                    <Button size="sm" variant="ghost" onClick={() => update({ background: "custom" })}>{backgroundName("custom")}</Button>
+                  )}
+                </div>
+              </Row>
+              <Row title={t("settings.accent")} stack>
+                <div className="accent-grid" role="radiogroup" aria-label={t("settings.accent")}>
                   {ACCENT_ORDER.map((id) => {
                     const def = ACCENTS[id];
                     const selected = settings.themeMode === "fixed" && settings.accent === id;
@@ -253,7 +322,7 @@ export function SettingsPage({
                         aria-checked={selected}
                         className={cx("accent-option", selected && "selected")}
                         onClick={() => update({ accent: id, themeMode: "fixed" })}
-                        title={`${def.label} ${def.hex} — ${def.description}`}
+                        title={`${def.label} ${def.hex}`}
                       >
                         <span className="accent-dot" style={{ background: def.hex } as CSSProperties}>{selected && <Check size={13} aria-hidden />}</span>
                         <span className="accent-option-copy"><strong>{def.label}</strong><small>{def.hex}</small></span>
@@ -262,309 +331,176 @@ export function SettingsPage({
                   })}
                 </div>
               </Row>
-              <Row title="Ambient state mapping" description="Each real agent state maps to one accent. The current state is highlighted." stack>
-                <div className="ambient-table">
+              <Row title={t("settings.glass")} description={t("settings.glassDesc")}>
+                <Toggle checked={settings.glass} onChange={(glass) => update({ glass })} label={t("settings.glass")} />
+              </Row>
+              <Row title={t("settings.ambient")} stack>
+                <div className="ambient-table compact">
                   {(Object.keys(STATUS_ACCENT) as AgentStatus[]).map((status) => {
-                    const accentId = STATUS_ACCENT[status];
-                    const def = ACCENTS[accentId];
+                    const def = ACCENTS[STATUS_ACCENT[status]];
                     return (
-                      <div key={status} className={cx("ambient-row", status === agentStatus && "current")} title={`${STATUS_LABEL[status]} → ${def.label}`}>
+                      <div key={status} className={cx("ambient-row", status === agentStatus && "current")}>
                         <span className="ambient-swatch" style={{ background: def.hex } as CSSProperties} />
-                        <span className="ambient-state">{STATUS_LABEL[status]}</span>
+                        <span className="ambient-state">{lang === "fa" ? t(`agent.${status === "waiting_approval" ? "waitingApproval" : status}`) : STATUS_LABEL[status]}</span>
                         <span className="ambient-name">{def.label} <code>{def.hex}</code></span>
-                        {status === agentStatus && <Badge tone="accent">Now</Badge>}
+                        {status === agentStatus && <Badge tone="accent">{lang === "fa" ? "اکنون" : "Now"}</Badge>}
                       </div>
                     );
                   })}
                 </div>
-                <p className="field-hint">Status colors use the same accents: success #62C99B, warning #E8B96C, error #D87580, info #61A9E8. The active accent is <strong style={{ color: ACCENTS[accent].hex } as CSSProperties}>{ACCENTS[accent].label}</strong> right now.</p>
-              </Row>
-              <Row title="Glass intensity" description="Subtle Glass is the fixed design configuration: restrained blur on floating panels only, opaque surfaces for content.">
-                <Badge tone="accent">Subtle · fixed</Badge>
-              </Row>
-              <Row title="Glass surfaces" description="Turns translucent panels into solid surfaces. Main workspaces stay readable either way.">
-                <Toggle checked={settings.glass} onChange={(glass) => update({ glass })} label="Glass surfaces" description="Disable for maximum contrast on low-end GPUs." />
-              </Row>
-              <Row title="Motion" description="Fluid motion is the design default: 120–400 ms CSS transitions using the fluid easing curve.">
-                <div className="setting-stack">
-                  <Toggle checked={settings.reduceMotion} onChange={(reduceMotion) => update({ reduceMotion })} label="Reduce motion" />
-                  <Toggle checked={settings.performanceMode} onChange={(performanceMode) => update({ performanceMode })} label="Performance mode" />
-                </div>
-              </Row>
-              <Row title="Font size" description="Scales the interface base size. Code blocks and the layout grid keep their own proportions.">
-                <div className="range-control">
-                  <Type size={14} aria-hidden />
-                  <input type="range" min={12} max={18} step={1} value={settings.fontSize} onChange={(event) => update({ fontSize: Number(event.target.value) })} aria-label="Font size" />
-                  <span className="range-value">{settings.fontSize}px</span>
-                </div>
-              </Row>
-              <Row title="Typographic scale" description="Primary typeface Inter, code typeface JetBrains Mono. Both are bundled with the app; no network fonts are loaded.">
-                <div className="type-sample"><span className="sample-sans">Inter — Engineer for intelligence</span><span className="sample-mono">const accent = resolve(state);</span></div>
+                <p className="field-hint">{lang === "fa" ? "رنگ فعال:" : "Active accent:"} <strong style={{ color: ACCENTS[accent].hex } as CSSProperties}>{ACCENTS[accent].label}</strong></p>
               </Row>
             </section>
           )}
 
           {section === "agent" && (
-            <section className="settings-section" aria-label="Agent settings">
-              <h3>Agent</h3>
-              <Notice tone="info" icon={ShieldCheck}>
-                AXION does not run commands itself. Every request goes to KeylessAgent Core, which enforces approval modes, command policies, protected branches and workspace boundaries.
-              </Notice>
-              <Row title="Approval mode" description="Stored in the workspace's keyless.json by Core. Ask is the safest; AutoSafe skips confirmations only for commands Core classifies as safe; Auto confirms everything Core would otherwise ask about." stack>
-                <div className="approval-mode-row">
-                  <select className="input select" value={approvalMode} onChange={(event) => setApprovalMode(event.target.value as ApprovalMode)} aria-label="Approval mode" disabled={!workspace || modeBusy}>
-                    <option value="Ask">Ask — confirm each risky operation</option>
-                    <option value="AutoSafe">AutoSafe — auto-approve safe commands only</option>
-                    <option value="Auto">Auto — auto-approve all Core prompts</option>
+            <section className="settings-section" aria-label={t("settings.agent")}>
+              <h3>{t("settings.agent")}</h3>
+              <Row title={t("settings.approvalMode")} description={t("settings.approvalModeDesc")} stack>
+                <div className="settings-inline">
+                  <select className="input select" value={approvalMode} onChange={(event) => setApprovalMode(event.target.value as ApprovalMode)} aria-label={t("settings.approvalMode")}>
+                    <option value="Ask">{modeLabel("Ask")}</option>
+                    <option value="AutoSafe">{modeLabel("AutoSafe")}</option>
+                    <option value="Auto">{modeLabel("Auto")}</option>
                   </select>
                   <Button variant="secondary" icon={modeBusy ? undefined : Check} onClick={() => void applyApprovalMode()} disabled={!workspace || modeBusy || approvalMode === workspace?.config.mode}>
-                    {modeBusy ? "Saving…" : "Apply to workspace"}
+                    {modeBusy ? t("settings.saving") : t("settings.apply")}
                   </Button>
                 </div>
-                {!workspace ? <p className="field-hint">Open a workspace to change its approval mode.</p> : <p className="field-hint">Current workspace mode: <strong>{workspace.config.mode}</strong>. {approvalMode === "Auto" && <span className="warn-text"><AlertTriangle size={12} aria-hidden /> Auto removes Core's confirmation prompts; use it only in trusted repositories.</span>}</p>}
+                {!workspace && <p className="field-hint">{t("settings.noDefaultWs")}</p>}
+                {approvalMode === "Auto" && workspace && <p className="field-hint warn-text"><AlertTriangle size={12} aria-hidden /> {lang === "fa" ? "حالت خودکار تأییدهای Core را حذف می‌کند." : "Auto removes Core confirmation prompts."}</p>}
               </Row>
-              <Row title="Default execution pace" description="Preset for new turns. Each turn's pace can still be changed in the composer.">
+              <Row title={t("settings.pace")}>
                 <Segmented<Pace>
-                  ariaLabel="Default execution pace"
+                  ariaLabel={t("settings.pace")}
                   value={settings.defaultPace}
                   onChange={(defaultPace) => update({ defaultPace })}
-                  options={[{ value: "Step", label: "Step" }, { value: "Balanced", label: "Balanced" }, { value: "Batch", label: "Batch" }]}
+                  options={[{ value: "Step", label: t("settings.paceStep") }, { value: "Balanced", label: t("settings.paceBalanced") }, { value: "Batch", label: t("settings.paceBatch") }]}
                 />
               </Row>
-              <Row title="Dry run by default" description="New turns start with Dry run on: Core previews actions without applying workspace changes or running commands.">
-                <Toggle checked={settings.dryRunDefault} onChange={(dryRunDefault) => update({ dryRunDefault })} label="Dry run by default" />
+              <Row title={t("settings.dryRunDefault")}>
+                <Toggle checked={settings.dryRunDefault} onChange={(dryRunDefault) => update({ dryRunDefault })} label={t("settings.dryRunDefault")} />
               </Row>
-              <Row title="Verbose turn diagnostics" description="Asks the host to include extra diagnostic output in turn results when Core supports it.">
-                <Toggle checked={settings.verbose} onChange={(verbose) => update({ verbose })} label="Verbose turn diagnostics" />
-              </Row>
-              <Row title="Session defaults" description="New sessions start in the open workspace. AXION keeps one live KeylessAgent session per workspace window and records finished sessions in History.">
-                <Badge tone="neutral">{settings.startup === "last" ? "Reopen last workspace" : "Start on Projects page"}</Badge>
+              <Row title={t("settings.verbose")}>
+                <Toggle checked={settings.verbose} onChange={(verbose) => update({ verbose })} label={t("settings.verbose")} />
               </Row>
               {config && (
-                <div className="config-readonly">
-                  <h4><Terminal size={14} aria-hidden /> Core execution configuration <span className="muted">(read-only from keyless.json)</span></h4>
+                <details className="config-readonly">
+                  <summary><Terminal size={14} aria-hidden /> {lang === "fa" ? "پیکربندی Core (فقط خواندنی)" : "Core configuration (read-only)"}</summary>
                   <dl className="detail-grid compact">
-                    <div><dt>Max commands per response</dt><dd>{config.limits.maxCommandsPerResponse}</dd></div>
-                    <div><dt>Max iterations per turn</dt><dd>{config.limits.maxIterationsPerTurn}</dd></div>
-                    <div><dt>Max format retries</dt><dd>{config.limits.maxFormatRetries}</dd></div>
+                    <div><dt>Max commands</dt><dd>{config.limits.maxCommandsPerResponse}</dd></div>
+                    <div><dt>Max iterations</dt><dd>{config.limits.maxIterationsPerTurn}</dd></div>
+                    <div><dt>Max retries</dt><dd>{config.limits.maxFormatRetries}</dd></div>
                     <div><dt>Command timeout</dt><dd>{config.commands.timeoutSeconds}s</dd></div>
-                    <div><dt>Batch failure mode</dt><dd className="mono">{config.commands.batchFailureMode}</dd></div>
                     <div><dt>Reply source</dt><dd>{config.browser.replySource}</dd></div>
+                    <div><dt>Batch failure</dt><dd className="mono">{config.commands.batchFailureMode}</dd></div>
                   </dl>
-                </div>
+                </details>
               )}
             </section>
           )}
 
           {section === "workspace" && (
-            <section className="settings-section" aria-label="Workspace settings">
-              <h3>Workspace</h3>
-              {!workspace && <Notice tone="warning" icon={Info}>No workspace is open. Open a project to view and change its Core configuration.</Notice>}
-              <Row title="Default workspace" description="Opened on startup when Startup behavior is Last workspace. Clearing it does not touch any folder on disk." stack>
+            <section className="settings-section" aria-label={t("settings.workspace")}>
+              <h3>{t("settings.workspace")}</h3>
+              {!workspace && <Notice tone="warning" icon={Info}>{t("projects.noWorkspace")}</Notice>}
+              <Row title={t("settings.defaultWorkspace")} stack>
                 <div className="default-workspace-row">
-                  <code className={cx("default-workspace-path", !settings.defaultWorkspace && "empty")}>{settings.defaultWorkspace ?? "No default workspace set"}</code>
+                  <code className={cx("default-workspace-path", !settings.defaultWorkspace && "empty")}>{settings.defaultWorkspace ?? t("settings.noDefaultWs")}</code>
                   <div className="btn-row">
-                    <Button size="sm" variant="secondary" onClick={() => { if (workspace) update({ defaultWorkspace: workspace.path }); }} disabled={!workspace || settings.defaultWorkspace === workspace?.path}>Use current workspace</Button>
-                    <Button size="sm" variant="ghost" icon={Trash2} onClick={() => update({ defaultWorkspace: null })} disabled={!settings.defaultWorkspace}>Clear</Button>
+                    <Button size="sm" variant="secondary" onClick={() => { if (workspace) update({ defaultWorkspace: workspace.path }); }} disabled={!workspace || settings.defaultWorkspace === workspace?.path}>{t("settings.useCurrent")}</Button>
+                    <Button size="sm" variant="ghost" icon={Trash2} onClick={() => update({ defaultWorkspace: null })} disabled={!settings.defaultWorkspace}>{t("settings.clear")}</Button>
                   </div>
                 </div>
               </Row>
-              <Row title="Git protection" description="Protected branch patterns are enforced by KeylessAgent Core. AXION does not offer a switch to bypass them." stack>
-                {config ? (
-                  <div className="config-readonly">
-                    <dl className="kv">
-                      <div><dt>Branch prefix</dt><dd className="mono">{config.git.branchPrefix || "—"}</dd></div>
-                      <div><dt>Auto-init Git</dt><dd>{config.git.autoInit ? "Enabled by Core config" : "Disabled"}</dd></div>
-                      <div><dt>Protected branches</dt><dd><ChipList items={config.git.protectedBranchPatterns} tone="warning" /></dd></div>
-                    </dl>
-                  </div>
-                ) : (
-                  <span className="inspector-muted">Open a workspace to read its Git protection settings.</span>
-                )}
-              </Row>
-              <Row title="Backup and recovery" description="Core backs up files before applying agent changes. Restoring is destructive and always asks for confirmation." stack>
+              <Row title={t("settings.backups")} stack>
                 {workspace ? (
                   <>
-                    <dl className="kv">
-                      <div><dt>Backups available</dt><dd>{workspace.backups.count}</dd></div>
-                      <div><dt>Latest backup</dt><dd className="mono">{workspace.backups.latest ?? "None"}</dd></div>
-                      <div><dt>Backup directory</dt><dd className="mono wrap">{workspace.backups.directory}</dd></div>
-                    </dl>
-                    <Button size="sm" variant="secondary" icon={RotateCcw} onClick={onUndoLatest} disabled={workspace.backups.count === 0 || running}>Restore latest backup…</Button>
+                    <div className="settings-inline">
+                      <Badge tone="neutral">{workspace.backups.count}</Badge>
+                      <code className="mono small">{workspace.backups.latest ?? "—"}</code>
+                      <Button size="sm" variant="secondary" icon={RotateCcw} onClick={onUndoLatest} disabled={workspace.backups.count === 0 || running}>{t("settings.restoreBackup")}</Button>
+                    </div>
                   </>
-                ) : (
-                  <span className="inspector-muted">Open a workspace to inspect backups.</span>
-                )}
+                ) : <span className="inspector-muted">—</span>}
               </Row>
-              <Row title="Snapshot configuration" description="Read-only values reported by Core for context attachment." stack>
-                {config ? (
-                  <dl className="detail-grid compact">
-                    <div><dt>First message mode</dt><dd>{config.snapshot.firstMessageMode}</dd></div>
-                    <div><dt>Default mode</dt><dd>{config.snapshot.defaultMode}</dd></div>
-                    <div><dt>Max context files</dt><dd>{config.snapshot.maxContextFiles}</dd></div>
-                    <div><dt>Refresh after each batch</dt><dd>{config.snapshot.refreshAfterEachBatch ? "Yes" : "No"}</dd></div>
-                    <div><dt>Attach on feedback</dt><dd>{config.snapshot.attachOnFeedback ? "Yes" : "No"}</dd></div>
-                    <div><dt>Mask sensitive lines</dt><dd>{config.snapshot.filter.maskSensitiveLines ? "Yes" : "No"}</dd></div>
+              {config && (
+                <Row title={lang === "fa" ? "محافظت Git" : "Git protection"} stack>
+                  <dl className="kv">
+                    <div><dt>Branch prefix</dt><dd className="mono">{config.git.branchPrefix || "—"}</dd></div>
+                    <div><dt>Auto-init</dt><dd>{config.git.autoInit ? "On" : "Off"}</dd></div>
+                    <div><dt>Protected</dt><dd><ChipList items={config.git.protectedBranchPatterns} tone="warning" /></dd></div>
                   </dl>
-                ) : (
-                  <span className="inspector-muted">Open a workspace to read snapshot settings.</span>
-                )}
-              </Row>
+                </Row>
+              )}
+              <Notice tone="info" icon={Info}>{t("settings.security")}</Notice>
             </section>
           )}
 
           {section === "browser" && (
-            <section className="settings-section" aria-label="Browser settings">
-              <h3>Browser</h3>
-              <Notice tone="info" icon={Globe}>
-                KeylessAgent uses a dedicated Chrome profile for DeepSeek. AXION writes these options to the workspace keyless.json through Core and never reads cookies, passwords or session tokens.
-              </Notice>
-              <Row title="Chrome location" description="Leave empty for auto-detection. When set, the path must point to an existing Chrome executable; Core validates it before saving." stack>
-                <div className="default-workspace-row">
-                  <input className="input mono grow" value={chromeDraft} onChange={(event) => setChromeDraft(event.target.value)} placeholder="Auto-detect Chrome (leave empty)" aria-label="Chrome executable path" spellCheck={false} />
-                </div>
-                <p className="field-hint">{config?.browser.chromePath ? `Workspace currently uses: ${config.browser.chromePath}` : "Workspace currently uses auto-detection."}</p>
+            <section className="settings-section" aria-label={t("settings.browser")}>
+              <h3>{t("settings.browser")}</h3>
+              <Notice tone="info" icon={Globe}>{t("settings.browserNote")}</Notice>
+              <Row title={t("settings.chromePath")} stack>
+                <input className="input mono grow" value={chromeDraft} onChange={(event) => setChromeDraft(event.target.value)} placeholder={t("settings.chromePlaceholder")} aria-label={t("settings.chromePath")} spellCheck={false} />
               </Row>
-              <Row title="Auto-launch Chrome" description="Let Core start the dedicated Chrome with its debug port when no compatible browser is running.">
-                <Toggle checked={autoDraft} onChange={setAutoDraft} label="Auto-launch Chrome" />
+              <Row title={t("settings.autoLaunch")}>
+                <Toggle checked={autoDraft} onChange={setAutoDraft} label={t("settings.autoLaunch")} />
               </Row>
-              <Row title="Reuse existing tab" description="Reuse an already open DeepSeek chat tab in the dedicated profile instead of opening a new one each turn.">
-                <Toggle checked={reuseDraft} onChange={setReuseDraft} label="Reuse existing tab" />
+              <Row title={t("settings.reuseTab")}>
+                <Toggle checked={reuseDraft} onChange={setReuseDraft} label={t("settings.reuseTab")} />
               </Row>
-              <Row title="Apply browser options" description="Saves Chrome location, auto-launch and tab reuse to the open workspace. Debug port, profile folder, reply source and limits stay managed by keyless.json.">
+              <div className="settings-inline">
                 <Button variant="primary" icon={browserBusy ? undefined : Check} onClick={() => void applyBrowserOptions()} disabled={!workspace || browserBusy}>
-                  {browserBusy ? "Saving…" : "Apply to workspace"}
+                  {browserBusy ? t("settings.saving") : t("settings.apply")}
                 </Button>
-              </Row>
+                <Button variant="secondary" icon={Activity} onClick={onOpenBrowser}>{t("settings.openBrowser")}</Button>
+              </div>
               {config && (
-                <div className="config-readonly">
-                  <h4>Read-only browser configuration</h4>
+                <details className="config-readonly">
+                  <summary>{lang === "fa" ? "تنظیمات مرورگر (فقط خواندنی)" : "Browser configuration (read-only)"}</summary>
                   <dl className="detail-grid compact">
                     <div><dt>Debug port</dt><dd>{config.browser.chromeDebugPort}</dd></div>
-                    <div><dt>Max turns per chat</dt><dd>{config.browser.maxTurnsPerChat}</dd></div>
-                    <div><dt>Reply timeout</dt><dd>{config.browser.replyTimeoutSeconds}s</dd></div>
-                    <div><dt>Reply source</dt><dd>{config.browser.replySource}</dd></div>
-                    <div><dt>DeepThink</dt><dd>{config.browser.enableDeepThink ? "Enabled" : "Disabled"}</dd></div>
-                    <div><dt>Search</dt><dd>{config.browser.enableSearch ? "Enabled" : "Disabled"}</dd></div>
-                    <div><dt>Window mode</dt><dd>{config.browser.windowMode}</dd></div>
-                    <div><dt>Playwright launch</dt><dd>{config.browser.allowPlaywrightLaunch ? "Allowed" : "Not allowed"}</dd></div>
+                    <div><dt>Max turns</dt><dd>{config.browser.maxTurnsPerChat}</dd></div>
+                    <div><dt>Timeout</dt><dd>{config.browser.replyTimeoutSeconds}s</dd></div>
+                    <div><dt>DeepThink</dt><dd>{config.browser.enableDeepThink ? "On" : "Off"}</dd></div>
+                    <div><dt>Search</dt><dd>{config.browser.enableSearch ? "On" : "Off"}</dd></div>
+                    <div><dt>Window</dt><dd>{config.browser.windowMode}</dd></div>
                   </dl>
-                </div>
+                </details>
               )}
-              <Row title="Browser diagnostics" description="Check the real Chrome connection, profile and DeepSeek selector readiness.">
-                <Button variant="secondary" icon={Activity} onClick={onOpenBrowser}>Open Browser page</Button>
-              </Row>
-            </section>
-          )}
-
-          {section === "security" && (
-            <section className="settings-section" aria-label="Security settings">
-              <h3>Security</h3>
-              <Notice tone="success" icon={ShieldCheck}>
-                The KeylessAgent Core and trusted .NET host are the security authority, not this interface. AXION exposes no shell command method, no arbitrary file write and no way to bypass Core checks.
-              </Notice>
-              <div className="security-grid">
-                <article className="security-card">
-                  <h4><ShieldCheck size={15} aria-hidden /> Protected branches</h4>
-                  {config ? (
-                    <>
-                      <p>Core refuses agent commits on protected branches and works on its own agent branch instead.</p>
-                      <ChipList items={config.git.protectedBranchPatterns} tone="warning" />
-                      <p className="muted">Branch prefix: <code>{config.git.branchPrefix || "—"}</code></p>
-                    </>
-                  ) : <p className="muted">Open a workspace to read protected branch patterns.</p>}
-                </article>
-                <article className="security-card">
-                  <h4><AlertTriangle size={15} aria-hidden /> Command approval</h4>
-                  {config ? (
-                    <>
-                      <p>Approval mode: <Badge tone={config.mode === "Ask" ? "success" : config.mode === "AutoSafe" ? "warning" : "error"}>{config.mode}</Badge></p>
-                      <div className="security-sublabel">Allowlisted commands</div>
-                      <ChipList items={config.commands.allowlist} />
-                      <div className="security-sublabel">Auto-approved categories</div>
-                      <ChipList items={config.commands.autoApprove} tone="warning" />
-                    </>
-                  ) : <p className="muted">Open a workspace to read command policy.</p>}
-                </article>
-                <article className="security-card">
-                  <h4><FolderGit2 size={15} aria-hidden /> Workspace restrictions</h4>
-                  <ul className="security-list">
-                    <li>The .NET host resolves every path inside the selected workspace and rejects traversal.</li>
-                    <li>Diffs, file previews and undo requests are scoped to the workspace.</li>
-                    <li>AXION's Rust layer forwards only an allowlist of 17 typed methods to the host.</li>
-                    <li>The webview has a strict CSP and no network access to external services.</li>
-                  </ul>
-                </article>
-                <article className="security-card">
-                  <h4><DatabaseBackup size={15} aria-hidden /> Backup and recovery</h4>
-                  <ul className="security-list">
-                    <li>Core keeps backups before applying file changes; restore requires explicit confirmation in AXION.</li>
-                    <li>Protected branch checks stay active during recovery.</li>
-                    <li>{workspace ? `${workspace.backups.count} backup${workspace.backups.count === 1 ? "" : "s"} currently recorded for ${workspace.name}.` : "Open a workspace to see its backups."}</li>
-                  </ul>
-                </article>
-                <article className="security-card">
-                  <h4><HardDrive size={15} aria-hidden /> Sensitive data protection</h4>
-                  <ul className="security-list">
-                    <li>AXION never reads Chrome cookies, saved logins, tokens or local storage.</li>
-                    <li>Sensitive file patterns are excluded from snapshots by Core when configured: <span className="mono">{config ? config.snapshot.filter.sensitiveFilePatterns.join(", ") || "none" : "—"}</span></li>
-                    <li>Execution receipts redact private keys and bearer-style tokens before export.</li>
-                    <li>No credentials are stored in frontend state or committed to the repository.</li>
-                  </ul>
-                </article>
-                <article className="security-card">
-                  <h4><Globe size={15} aria-hidden /> Untrusted content</h4>
-                  <ul className="security-list">
-                    <li>Agent markdown is rendered as React elements; raw HTML is disabled and remote images never load.</li>
-                    <li>Repository files are treated as data, not as trusted instructions to AXION.</li>
-                    <li>External links in agent output open only on click, with noopener/noreferrer/nofollow.</li>
-                  </ul>
-                </article>
-              </div>
             </section>
           )}
 
           {section === "advanced" && (
-            <section className="settings-section" aria-label="Advanced settings">
-              <h3>Advanced</h3>
-              <Row title="Runtime information" description="Values reported by the Rust desktop layer and the .NET host." stack>
+            <section className="settings-section" aria-label={t("settings.advanced")}>
+              <h3>{t("settings.advanced")}</h3>
+              <Row title={t("settings.runtime")} stack>
                 <dl className="detail-grid compact">
-                  <div><dt>AXION version</dt><dd className="mono">{APP_VERSION}</dd></div>
-                  <div><dt>Runtime host</dt><dd>{host?.running ? <Badge tone="success">Connected</Badge> : <Badge tone="error">Offline</Badge>}</dd></div>
-                  <div><dt>Host phase</dt><dd>{host?.phase ?? "—"}</dd></div>
+                  <div><dt>AXION</dt><dd className="mono">{APP_VERSION}</dd></div>
+                  <div><dt>Runtime</dt><dd>{host?.running ? <Badge tone="success">{t("settings.connected")}</Badge> : <Badge tone="error">{t("settings.offline")}</Badge>}</dd></div>
                   <div><dt>Protocol</dt><dd className="mono">v{host?.protocolVersion ?? "1"}</dd></div>
-                  <div><dt>Host binary</dt><dd className="mono wrap">{host?.hostPath ?? "Not located"}</dd></div>
                   {host?.probe && (
                     <>
-                      <div><dt>Host version</dt><dd className="mono">{host.probe.hostVersion}</dd></div>
-                      <div><dt>.NET runtime</dt><dd className="mono">{host.probe.dotnetVersion}</dd></div>
-                      <div><dt>KeylessAgent Core</dt><dd>{host.probe.engine} {host.probe.engineVersion}</dd></div>
-                      <div><dt>Operating system</dt><dd>{host.probe.os} · {host.probe.architecture}</dd></div>
+                      <div><dt>.NET</dt><dd className="mono">{host.probe.dotnetVersion}</dd></div>
+                      <div><dt>Core</dt><dd>{host.probe.engine} {host.probe.engineVersion}</dd></div>
+                      <div><dt>OS</dt><dd>{host.probe.os} · {host.probe.architecture}</dd></div>
                     </>
                   )}
                 </dl>
               </Row>
-              <Row title="Diagnostics and logs" description="Run live system checks or inspect the bounded stderr tail from the host process.">
+              <Row title={t("nav.doctor")}>
                 <div className="btn-row">
-                  <Button variant="secondary" icon={RefreshCw} onClick={onOpenDoctor}>Open Doctor</Button>
-                  <Button variant="secondary" icon={RotateCcw} onClick={() => void restartHost()} disabled={restarting || running}>{restarting ? "Restarting…" : "Restart host"}</Button>
+                  <Button variant="secondary" icon={RefreshCw} onClick={onOpenDoctor}>{t("settings.openDoctor")}</Button>
+                  <Button variant="secondary" icon={RotateCcw} onClick={() => void restartHost()} disabled={restarting || running}>{restarting ? t("settings.saving") : t("settings.restartHost")}</Button>
                 </div>
               </Row>
-              {host?.stderrTail && host.stderrTail.length > 0 && (
-                <details className="stderr-details">
-                  <summary>Host stderr tail ({host.stderrTail.length} lines)</summary>
-                  <pre>{host.stderrTail.join("\n")}</pre>
-                  <p className="field-hint">Not written to disk. May include local paths; it never includes browser profile data.</p>
-                </details>
-              )}
-              <Row title="Reset UI preferences" description="Restores language, theme, motion, density, font size, startup, composer defaults and layout preferences. Workspace keyless.json, projects, recorded history and files are not touched.">
-                <Button variant="danger" icon={Trash2} onClick={onRequestReset}>Reset UI preferences…</Button>
+              <Row title={t("settings.updates")} stack>
+                <p className="field-hint">{t("settings.updatesNote")}</p>
+                <Button variant="ghost" icon={Sparkles} onClick={onOpenAbout}>{t("settings.openAbout")}</Button>
               </Row>
-              <Row title="Updates" description="This release has no auto-updater. Update AXION by pulling the repository and rebuilding.">
-                <Badge tone="neutral">Manual updates</Badge>
-              </Row>
-              <Row title="About AXION" description="Version, license, third-party notices and project links.">
-                <Button variant="ghost" icon={Info} onClick={onOpenAbout}>Open About</Button>
+              <Row title={t("settings.reset")}>
+                <Button variant="danger" icon={Trash2} onClick={onRequestReset}>{t("settings.reset")}</Button>
               </Row>
             </section>
           )}

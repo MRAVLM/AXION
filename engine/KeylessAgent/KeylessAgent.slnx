@@ -19,6 +19,7 @@
   <Folder Name="/src/tests/">
     <Project Path="src/tests/ImanSoftware.KeylessAgent.Wpf.Tests/ImanSoftware.KeylessAgent.Wpf.Tests.csproj" />
     <Project Path="src\tests\ImanSoftware.KeylessAgent.Tests\ImanSoftware.KeylessAgent.Tests.csproj" />
+    <Project Path="src\tests\ImanSoftware.KeylessAgent.Host.Tests\ImanSoftware.KeylessAgent.Host.Tests.csproj" />
   </Folder>
   <Folder Name="/src/UI/">
     <Project Path="src/UI/ImanSoftware.KeylessAgent.Wpf/ImanSoftware.KeylessAgent.Wpf.csproj" />

@@ -11,8 +11,11 @@ It pairs a Tauri + React glass shell with the real KeylessAgent Core .NET 10 eng
 Every agent turn runs in a workspace you choose, asks for approval before guarded
 operations, shows execution receipts, and keeps a backup so the latest change can be undone.
 
-The main logo is `desktop/src/assets/brand/AXION-logo(mian).svg`; the app uses PNG
-renders derived from it (`axion-logo.png`, `axion-mark.png`, `axion-app-icon.png`).
+The main logo is `desktop/src/assets/brand/AXION-logo(mian).svg`; the app uses renders
+derived from it (`axion-logo.webp`, `axion-mark.webp`, `axion-app-icon.png`).
+
+Online demo (UI preview, no real agent): **https://mravlm.github.io/AXION/**
+Windows installer downloads: **https://github.com/MRAVLM/AXION/releases**
 
 ## What is in this repository
 
@@ -21,17 +24,20 @@ renders derived from it (`axion-logo.png`, `axion-mark.png`, `axion-app-icon.png
 | `desktop/` | Tauri 2 + React 19 + TypeScript desktop shell, design system, tests |
 | `engine/KeylessAgent/` | Upstream KeylessAgent .NET 10 engine, including `AxionHost` |
 | `docs/` | Architecture, design system, integration protocol, security, development |
-| `scripts/` | Helper scripts (local .NET SDK download, host publish) |
+| `scripts/` | Helper scripts (local .NET SDK download, host publish, brand asset optimization) |
+| `.github/workflows/` | CI + Windows MSVC installer + GitHub Release, and GitHub Pages demo |
 | `tests/host_smoke.py` | End-to-end protocol smoke test against the published `AxionHost.exe` |
 | `desktop/legacy/` | Preserved upstream Grok Build Desktop tree and historical docs |
 
 ## Features
 
 - **Agent** workspace with real `IAgentLoop` turns, streamed activity, inline diff previews, execution receipts and cancellable runs.
+- **Session and project management** in the sidebar: switch projects, open folders, create, switch, rename and delete sessions.
+- **Composer file context**: the paperclip adds files from the workspace. AXION mentions their paths in the request; the Core probe reports `attachments: false`, so this is not a binary upload.
 - **Approval gate** backed by host UI callbacks (`ui.confirm`, `ui.ask`, `ui.choice`); closing a prompt answers "no".
-- **Projects, Changes, History, Browser, Doctor, Settings, About** pages.
-- **Shell**: custom title bar, sidebar, inspector, status bar, Command Center (`Ctrl+K`), Focus Mode and Zen Mode.
-- **Design system**: fixed Glass Subtle / Ambient / Balanced / Fluid configuration with exact palette tokens, ambient state colors, RTL/LTR, reduced motion and performance mode.
+- **Projects, Changes, History, Browser, Doctor, Settings, About** pages (lazy-loaded chunks).
+- **Shell**: glass title bar, sidebar, inspector, status bar, Command Center (`Ctrl+K`), Focus Mode and Zen Mode.
+- **Design system**: logo lockup once in the sidebar, animated orbital logo, changeable background themes from the logo palette plus a custom color, ambient/fixed accent, English and Persian (RTL, Vazirmatn), reduced motion and performance mode.
 - **Security**: strict CSP, minimal Tauri capabilities, 17-method Rust allowlist, path sandbox and Core approvals untouched.
 
 ## Architecture
@@ -65,7 +71,7 @@ npm run tauri dev
 If the .NET 10 SDK is not installed, `scripts/download-local-dotnet.ps1` downloads it
 into `.dotnet/` (ignored by Git). The engine script uses `./.dotnet/dotnet.exe` automatically.
 
-For a browser-only UI preview without Tauri (development builds only):
+For a browser-only UI preview without Tauri:
 
 ```bash
 cd desktop
@@ -73,13 +79,15 @@ npm run dev
 # open http://localhost:1420/?demo=1
 ```
 
-Demo mode uses an in-memory mock bridge and is clearly marked "DEMO PREVIEW"; it is
-never used as the real backend.
+The GitHub Pages workflow builds the same preview with `VITE_AXION_DEMO=1` and deploys it
+to https://mravlm.github.io/AXION/. Demo mode uses an in-memory mock bridge and is clearly
+marked "DEMO PREVIEW"; it is never used as the real backend inside Tauri.
 
 ## Tests
 
 ```bash
 cd desktop && npx tsc --noEmit && npx vitest run && npm run build   # frontend
+dotnet test engine/KeylessAgent/src/tests/ImanSoftware.KeylessAgent.Host.Tests/ImanSoftware.KeylessAgent.Host.Tests.csproj -c Release   # .NET Host tests
 python tests/host_smoke.py                                         # host protocol smoke test
 cd desktop/src-tauri && cargo test                                 # Rust unit tests
 ```
@@ -99,10 +107,13 @@ verification limits.
 ## Status and limits
 
 - Windows 11 x64 is the first target. Other platforms are not validated yet.
-- Real agent turns require a configured KeylessAgent provider and, for browser tools,
-  a logged-in Chrome session. AXION does not ship or handle API keys.
-- Installer bundling (NSIS/MSI) requires a complete Rust MSVC toolchain with the Windows
-  SDK on the build machine. See `docs/DEVELOPMENT.md` for the exact verification status.
+- Real agent turns require a logged-in DeepSeek web chat inside KeylessAgent's dedicated
+  Chrome profile (`Browser → Open Chrome`, then sign in once). AXION does not ask for or
+  store API keys. The About page explains these steps in the app.
+- GitHub Actions (`.github/workflows/ci.yml`, `windows-latest`) runs all tests and builds
+  the NSIS + MSI installers with the MSVC toolchain. Tagged pushes (`v*`) publish a new
+  GitHub Release; other pushes upload the installers as workflow artifacts. AXION 1.0.0
+  has no silent auto-updater. See `docs/DEVELOPMENT.md` for verification status.
 
 ## License and attribution
 

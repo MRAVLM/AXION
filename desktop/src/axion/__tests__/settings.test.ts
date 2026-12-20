@@ -47,6 +47,11 @@ describe("settings persistence and migration", () => {
     expect(sanitizeSettings({ theme: "fixed", themeMode: "ambient" }).themeMode).toBe("ambient");
   });
 
+  it("sanitizes background theme and custom background color", () => {
+    expect(sanitizeSettings({ background: "aurora", customBackground: "#112233" })).toMatchObject({ background: "aurora", customBackground: "#112233" });
+    expect(sanitizeSettings({ background: "neon", customBackground: "bad" })).toMatchObject({ background: "midnight", customBackground: "#0A0C16" });
+  });
+
   it("falls back per field for unknown accents and clamps ranges", () => {
     const cleaned = sanitizeSettings({ accent: "neon", themeMode: "ambient", fontSize: 6, inspectorWidth: 9999, density: "tiny" });
     expect(cleaned.accent).toBe("titanium");

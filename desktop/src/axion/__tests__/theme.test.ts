@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ACCENTS, ACCENT_ORDER, STATUS_ACCENT, STATUS_LABEL, accentForSettings, applyAccentToRoot, resolveAccent } from "../theme";
+import { ACCENTS, ACCENT_ORDER, BACKGROUNDS, BACKGROUND_ORDER, STATUS_ACCENT, STATUS_LABEL, accentForSettings, applyAccentToRoot, applyBackgroundToRoot, backgroundForSettings, isHexColor, resolveAccent } from "../theme";
 import { DEFAULT_SETTINGS, type AgentStatus } from "../types";
 
 describe("Ambient Theme Engine", () => {
@@ -54,5 +54,33 @@ describe("Ambient Theme Engine", () => {
     expect(props["--accent-rgb"]).toBe("232, 185, 108");
     expect(root.dataset.agentState).toBe("waiting_approval");
     expect(root.dataset.accent).toBe("champagne");
+  });
+
+  it("offers logo-palette background presets plus a validated custom color", () => {
+    expect(BACKGROUND_ORDER).toEqual(["midnight", "nebula", "aurora", "abyss", "forest", "ember", "custom"]);
+    for (const id of BACKGROUND_ORDER) expect(BACKGROUNDS[id].base).toMatch(/^#[0-9A-F]{6}$/i);
+    expect(backgroundForSettings({ background: "aurora", customBackground: "#000000" })).toEqual({ base: BACKGROUNDS.aurora.base, top: BACKGROUNDS.aurora.top, glow: BACKGROUNDS.aurora.glow });
+    expect(backgroundForSettings({ background: "custom", customBackground: "#112233" })).toMatchObject({ base: "#112233" });
+    expect(backgroundForSettings({ background: "custom", customBackground: "not-a-color" }).base).toBe(BACKGROUNDS.custom.base);
+    expect(isHexColor("#A1B2C3")).toBe(true);
+    expect(isHexColor("#12345")).toBe(false);
+    expect(isHexColor("red")).toBe(false);
+  });
+
+  it("writes background variables and the background dataset on the root", () => {
+    const props: Record<string, string> = {};
+    const root = {
+      dataset: {} as Record<string, string>,
+      style: {
+        setProperty(key: string, value: string) {
+          props[key] = value;
+        },
+      },
+    } as unknown as HTMLElement;
+    applyBackgroundToRoot({ background: "forest", customBackground: "#000000" }, root);
+    expect(props["--bg-main"]).toBe("#07130F");
+    expect(props["--bg-top"]).toBe("#103128");
+    expect(props["--bg-glow"]).toBe("#62C99B");
+    expect(root.dataset.background).toBe("forest");
   });
 });

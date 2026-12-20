@@ -27,6 +27,20 @@ export default defineConfig(async () => ({
   //
   // 1. prevent Vite from obscuring rust errors
   clearScreen: false,
+  build: {
+    // Keep the vendor libraries in separate, long-cacheable chunks. Pages cover every
+    // page component with its own lazy chunk, so first paint only ships the shell.
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes("node_modules/react") || id.includes("node_modules/scheduler")) return "vendor-react";
+          if (id.includes("node_modules/highlight.js") || id.includes("node_modules/markdown-to-jsx") || id.includes("node_modules/diff")) return "vendor-markdown";
+          if (id.includes("node_modules/lucide-react")) return "vendor-icons";
+          return undefined;
+        },
+      },
+    },
+  },
   // 2. tauri expects a fixed port, fail if that port is not available
   server: {
     port: 1420,

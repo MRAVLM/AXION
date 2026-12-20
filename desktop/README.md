@@ -13,17 +13,19 @@ desktop/
     main.tsx                 Fonts (@fontsource-variable) + CSS imports
     App.tsx                  Renders AxionApp
     styles/axion.css         Design tokens, glass, ambient, motion, RTL, modes
+    styles/axion-redesign.css Glass shell, background themes, animated logo, sessions, Persian text
     axion/
-      AxionApp.tsx           Root state, shortcuts, palette, page switch
-      bridge.ts              Typed Tauri IPC bridge + method allowlist
-      mockBridge.ts          DEV-only demo preview (?demo=1), never a backend
-      theme.ts/text.ts/...   Ambient states, RTL text, redaction, receipts, settings
+      AxionApp.tsx           Root state, shortcuts, palette, lazy page switch
+      bridge.ts              Typed Tauri IPC bridge + method allowlist + pickFiles
+      mockBridge.ts          Demo preview (?demo=1 in dev, VITE_AXION_DEMO=1 on Pages)
+      i18n.tsx               English / Persian (RTL) dictionary and provider
+      theme.ts/text.ts/...   Ambient states, background themes, RTL text, redaction, receipts
       useHost/useWorkspace/useSessions/useSettings.ts
-      components/            TitleBar, Sidebar, Inspector, StatusBar, modals, diff...
-      pages/                 Agent, Activity, Projects, Changes, History, Browser, Doctor, Settings, About
-      __tests__/             7 Vitest suites
+      components/            Brand (animated orb), TitleBar, Sidebar, Inspector, StatusBar, modals, diff...
+      pages/                 Agent, Projects, Changes, History, Browser, Doctor, Settings, About
+      __tests__/             8 Vitest suites
     lib/                     splitDiff.ts + highlight.ts (Apache-2.0 attribution)
-    assets/brand/            AXION-logo(mian).svg and derived PNGs
+    assets/brand/            AXION-logo(mian).svg, optimized WebP lockup/mark, icons
   src-tauri/
     src/lib.rs               Tauri commands + 17-method Rust allowlist
     src/host.rs              HostManager: spawn, handshake, correlation, events, shutdown
@@ -62,9 +64,11 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-engine.ps1
 
 ## Demo preview
 
-In Vite dev mode only, append `?demo=1` to the URL to render the UI against
-`mockBridge.ts` with a fixed demo workspace. The UI shows "DEMO PREVIEW" badges.
-The mock bridge is compiled out of production behaviour and is never selected inside Tauri.
+In Vite dev mode, append `?demo=1` to the URL to render the UI against `mockBridge.ts`
+with a fixed demo workspace. The GitHub Pages workflow builds the public demo with
+`VITE_AXION_DEMO=1` (https://mravlm.github.io/AXION/). The UI shows "DEMO PREVIEW"
+badges. Demo mode is never selected inside Tauri, so the desktop app always uses the real
+KeylessAgent runtime.
 
 ## Security notes
 
@@ -84,9 +88,11 @@ npx tsc --noEmit
 npx vitest run
 ```
 
-Tests cover theme/ambient tokens, settings migration, RTL/text/receipt/redaction helpers,
-command filtering, diff/highlight safety, bridge allowlist, and mock bridge behaviour.
-Rust unit tests live in `src-tauri/src/host.rs` and `lib.rs` (`cargo test`).
+Tests cover theme/ambient tokens, background themes, settings migration, English/Persian
+dictionary, RTL/text/receipt/redaction helpers, command filtering, diff/highlight safety,
+bridge allowlist, and mock bridge behaviour. Rust unit tests live in
+`src-tauri/src/host.rs` and `lib.rs` (`cargo test`). The .NET Host tests live in
+`../engine/KeylessAgent/src/tests/ImanSoftware.KeylessAgent.Host.Tests`.
 
 ## Licensing
 

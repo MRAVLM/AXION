@@ -17,10 +17,18 @@ import type {
   WorkspaceInfo,
 } from "./types";
 
+// Demo mode is for local UI work (`?demo=1` in dev) and for the public GitHub Pages preview
+// (built with VITE_AXION_DEMO=1). A Tauri webview never enters demo mode.
 export function isDemoMode(): boolean {
   if (typeof window === "undefined") return false;
-  if (!import.meta.env.DEV) return false;
-  return new URLSearchParams(window.location.search).get("demo") === "1";
+  if (import.meta.env.DEV) return new URLSearchParams(window.location.search).get("demo") === "1";
+  return import.meta.env.VITE_AXION_DEMO === "1";
+}
+
+/// Fake file paths for the demo composer. The real app opens the native file dialog and only
+/// mentions selected paths in the request; KeylessAgent Core attaches workspace context itself.
+export function mockPickFiles(): string[] {
+  return ["src/lib/theme.ts", "src/app/settings.ts"].map((file) => `${DEMO_WORKSPACE}\\${file.replace(/\//g, "\\")}`);
 }
 
 const listeners: Record<string, Array<(payload: unknown) => void>> = { event: [], ui: [] };

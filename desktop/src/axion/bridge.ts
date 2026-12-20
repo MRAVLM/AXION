@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-import { isDemoMode, mockCall, mockListen, mockRespondUi } from "./mockBridge";
+import { isDemoMode, mockCall, mockListen, mockPickFiles, mockRespondUi } from "./mockBridge";
 import {
   BridgeError,
   type HostEvent,
@@ -150,6 +150,21 @@ export async function onHostStatus(handler: (status: HostStatus) => void): Promi
   return unlisten;
 }
 
+/// Opens the native file picker for composer context files. Returns workspace file paths;
+/// AXION only mentions them in the request text (the Core probe reports `attachments: false`).
+export async function pickFiles(): Promise<string[]> {
+  if (isDemo()) return mockPickFiles();
+  if (!isTauriRuntime) return [];
+  try {
+    const { open } = await import("@tauri-apps/plugin-dialog");
+    const selection = await open({ directory: false, multiple: true, title: "Add files to the request" });
+    if (typeof selection === "string") return [selection];
+    return Array.isArray(selection) ? selection : [];
+  } catch (error) {
+    throw normalizeBridgeError(error);
+  }
+}
+
 /// Opens the native folder picker. Returns null when cancelled or outside the desktop runtime.
 export async function pickDirectory(): Promise<string | null> {
   if (!isTauriRuntime || isDemo()) return null;
@@ -162,7 +177,7 @@ export async function pickDirectory(): Promise<string | null> {
   }
 }
 
-const ALLOWED_EXTERNAL = ["https://github.com/MRAVLM/AXION"];
+const ALLOWED_EXTERNAL = ["https://github.com/MRAVLM/AXION", "https://mravlm.github.io/AXION"];
 
 export async function openExternal(url: string): Promise<void> {
   if (!ALLOWED_EXTERNAL.some((prefix) => url === prefix || url.startsWith(prefix + "/"))) {

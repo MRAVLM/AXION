@@ -92,7 +92,12 @@ internal sealed class HostUserInterface : IAgentUserInterface
             details = request.Details,
             operationType = Classify(request.Title, request.Details),
         }, _turnToken, fallback).ConfigureAwait(false);
-        return result.ValueKind == JsonValueKind.True;
+        // Accept both the desktop shape { approved: true } and a raw boolean true.
+        // Anything else (missing, false, malformed) is a safe rejection.
+        if (result.ValueKind == JsonValueKind.True) return true;
+        return result.ValueKind == JsonValueKind.Object
+            && result.TryGetProperty("approved", out var approved)
+            && approved.ValueKind == JsonValueKind.True;
     }
 
     public async Task<string> AskAsync(string question)

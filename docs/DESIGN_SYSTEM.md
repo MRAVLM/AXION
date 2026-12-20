@@ -16,9 +16,14 @@ Main logo source: `desktop/src/assets/brand/AXION-logo(mian).svg` (user-provided
 | Density | Balanced |
 | Motion | Fluid |
 
-These are fixed product decisions, not user-selectable themes. The UI stores only
-presentation preferences (language direction, reduced motion, performance mode, inspector
-visibility, workspace/session data).
+These are fixed product decisions. Within that frame the user can pick the background
+theme (logo-palette presets or a custom color), choose Ambient or Fixed accent, toggle
+glass surfaces for low-end machines, and switch language (English / Persian RTL).
+
+Brand usage: the full logo lockup appears once, at the top of the sidebar. The orbital
+mark is animated in hero moments (empty Agent page, About page) and used as the small
+assistant avatar. The title bar shows only workspace/page context and window controls;
+it never repeats a plain-font wordmark.
 
 ## Palette tokens
 
@@ -43,10 +48,24 @@ inline `<style>` tags or style attributes containing raw CSS, preserving the str
 ## Typography
 
 - UI: **Inter** variable (`@fontsource-variable/inter`, bundled locally).
+- Persian UI: **Vazirmatn** variable (`@fontsource-variable/vazirmatn`, bundled locally);
+  selected automatically when the interface language is Persian.
 - Code, diffs, protocol values: **JetBrains Mono** variable
   (`@fontsource-variable/jetbrains-mono`, bundled locally).
 
 No remote font requests are made; `font-src 'self'` holds.
+
+## Background themes and glass
+
+- Presets in `theme.ts`: Midnight, Nebula, Aurora, Abyss, Forest, Ember, plus Custom color.
+  `applyBackgroundToRoot` writes `--bg-main`, `--bg-top`, `--bg-sidebar` and `--bg-glow`.
+- `axion-redesign.css` layers radial aurora glows over the background and gives the title
+  bar, sidebar, inspector, status bar, composer, cards and panels translucent glass with
+  `backdrop-filter: blur(...) saturate(...)`. The accent stays ambient: the glow and
+  highlights follow the real agent state.
+- Turning glass off or enabling Performance mode removes backdrop blur and animation.
+- `AxionOrb` (Brand.tsx) animates the real logo mark with orbit rings, a breathing glow
+  and two sparks; all motion stops under reduced-motion.
 
 ## Shape and depth (Glass Subtle)
 
@@ -79,8 +98,9 @@ No remote font requests are made; `font-src 'self'` holds.
 
 ## Accessibility and direction
 
-- RTL/LTR: `text.ts` and `dir` handling on the root, logical CSS properties where
-  applicable, and localized labels for English and Persian (RTL).
+- RTL/LTR: `i18n.tsx` provides the English/Persian dictionary; `resolveLang` handles
+  Auto from the browser language. `lang` and `dir` are set on the root, with logical CSS
+  properties and Vazirmatn for Persian.
 - Keyboard: Command Center (`Ctrl+K`), Escape closes modals, focus-visible rings, semantic
   buttons and labels.
 - Status is always conveyed with text/icon in addition to color.
@@ -88,5 +108,8 @@ No remote font requests are made; `font-src 'self'` holds.
 
 ## Pages
 
-Agent (workspace/composer/receipts/approvals), Activity, Projects, Changes, History,
-Browser, Doctor, Settings, About. Shared chrome: TitleBar, Sidebar, Inspector, StatusBar.
+Agent (workspace/composer/file context chips/receipts/approvals), Projects, Changes,
+History, Browser, Doctor, Settings, About. The sidebar holds the logo lockup, project
+switcher (with open-folder and manage buttons), a New session button, the session list
+(open, rename, delete) and navigation. Shared chrome: TitleBar, Sidebar, Inspector,
+StatusBar. Page bundles are lazy-loaded.

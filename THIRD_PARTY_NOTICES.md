@@ -30,6 +30,7 @@ Installed via npm; see `desktop/package-lock.json` for exact versions.
 | `markdown-to-jsx` | MIT |
 | `@fontsource-variable/inter` (Inter typeface, SIL Open Font License 1.1) | OFL-1.1 |
 | `@fontsource-variable/jetbrains-mono` (JetBrains Mono, SIL Open Font License 1.1) | OFL-1.1 |
+| `@fontsource-variable/vazirmatn` (Vazirmatn, SIL Open Font License 1.1) | OFL-1.1 |
 | Vite, Vitest, TypeScript, `@vitejs/plugin-react` (development only) | MIT / Apache-2.0 |
 
 ## Rust crates (desktop/src-tauri)

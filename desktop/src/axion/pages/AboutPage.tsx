@@ -2,24 +2,30 @@ import { useState } from "react";
 import {
   ArrowUpRight,
   BookOpen,
+  Chrome,
   Cpu,
+  Download,
   ExternalLink,
   FileText,
   Github,
-  Info,
+  Globe,
+  KeyRound,
   RefreshCw,
-  Scale,
+  Send,
   ShieldCheck,
   Sparkles,
 } from "lucide-react";
 import { isDemo, normalizeBridgeError, openExternal } from "../bridge";
-import { AxionLogo } from "../components/Brand";
+import { useI18n } from "../i18n";
+import { AxionOrb } from "../components/Brand";
 import { Badge, Button, Notice, SectionHeader } from "../components/ui";
 import { APP_VERSION } from "./SettingsPage";
 import type { HostStatus, Toast } from "../types";
 
 const REPO_URL = "https://github.com/MRAVLM/AXION";
 const DOCS_URL = "https://github.com/MRAVLM/AXION/tree/axion/docs";
+const RELEASES_URL = "https://github.com/MRAVLM/AXION/releases";
+const DEMO_URL = "https://mravlm.github.io/AXION/";
 
 const NOTICES = [
   { name: "Tauri", license: "Apache-2.0 / MIT", note: "Desktop shell runtime" },
@@ -32,6 +38,7 @@ const NOTICES = [
   { name: "diff (jsdiff)", license: "BSD-3-Clause", note: "Line and word diff engine" },
   { name: "Inter", license: "SIL OFL-1.1", note: "Primary typeface" },
   { name: "JetBrains Mono", license: "SIL OFL-1.1", note: "Code typeface" },
+  { name: "Vazirmatn", license: "SIL OFL-1.1", note: "Persian typeface" },
 ];
 
 interface AboutPageProps {
@@ -42,6 +49,7 @@ interface AboutPageProps {
 }
 
 export function AboutPage({ host, onOpenDoctor, onOpenSettings, pushToast }: AboutPageProps) {
+  const { t, lang } = useI18n();
   const [opening, setOpening] = useState<string | null>(null);
 
   const open = async (url: string, label: string) => {
@@ -49,112 +57,137 @@ export function AboutPage({ host, onOpenDoctor, onOpenSettings, pushToast }: Abo
     try {
       await openExternal(url);
     } catch (caught) {
-      pushToast({ tone: "warning", title: "Could not open link", message: normalizeBridgeError(caught).message });
+      pushToast({ tone: "warning", title: t("agent.failed"), message: normalizeBridgeError(caught).message });
     } finally {
       setOpening(null);
     }
   };
 
+  const steps = [
+    { icon: Download, title: t("about.step1Title"), desc: t("about.step1Desc") },
+    { icon: Chrome, title: t("about.step2Title"), desc: t("about.step2Desc") },
+    { icon: KeyRound, title: t("about.step3Title"), desc: t("about.step3Desc") },
+    { icon: Send, title: t("about.step4Title"), desc: t("about.step4Desc") },
+  ];
+
   return (
     <div className="page about-page">
-      <SectionHeader title="About" description="Product identity, runtime information, licenses and third-party notices." />
+      <SectionHeader title={t("nav.about")} description={t("about.subtitle")} />
 
       <section className="about-hero glass-subtle">
-        <div className="about-mark">
-          <span className="hero-ring r1" aria-hidden />
-          <span className="hero-ring r2" aria-hidden />
-          <AxionLogo height={132} />
+        <div className="about-orb-wrap">
+          <AxionOrb size={136} />
         </div>
         <div className="about-hero-copy">
           <div className="about-title-row">
-            <h2>AXION</h2>
-            <Badge tone="accent">Version {APP_VERSION}</Badge>
-            {isDemo() && <Badge tone="warning">Demo preview</Badge>}
+            <Badge tone="accent">v{APP_VERSION}</Badge>
+            {isDemo() && <Badge tone="warning">{t("shell.demo")}</Badge>}
           </div>
           <p className="about-tagline">ENGINEERED FOR INTELLIGENCE</p>
-          <p className="about-description">
-            AXION is a premium AI coding desktop environment. It pairs a lightweight Tauri/React interface with the real KeylessAgent .NET engine: select a workspace, send coding instructions, watch real activity, review diffs and approve operations while Core keeps its protected branches, workspace boundaries and backups.
-          </p>
+          <p className="about-description">{t("about.desc")}</p>
           <div className="about-pills">
             <span><Cpu size={13} aria-hidden />Tauri 2 · Rust</span>
-            <span><Sparkles size={13} aria-hidden />React · TypeScript</span>
+            <span><Sparkles size={13} aria-hidden />React 19 · TypeScript</span>
             <span><ShieldCheck size={13} aria-hidden />.NET 10 · KeylessAgent Core</span>
           </div>
           <div className="btn-row">
-            <Button variant="primary" icon={Github} onClick={() => void open(REPO_URL, "repository")} disabled={opening !== null}>
-              {opening === "repository" ? "Opening…" : "GitHub repository"}<ArrowUpRight size={13} aria-hidden />
+            <Button variant="primary" icon={Download} onClick={() => void open(RELEASES_URL, "releases")} disabled={opening !== null}>
+              {t("about.releases")}<ArrowUpRight size={13} aria-hidden />
+            </Button>
+            <Button variant="secondary" icon={Github} onClick={() => void open(REPO_URL, "repository")} disabled={opening !== null}>
+              {t("about.repo")}<ExternalLink size={12} aria-hidden />
             </Button>
             <Button variant="secondary" icon={BookOpen} onClick={() => void open(DOCS_URL, "docs")} disabled={opening !== null}>
-              {opening === "docs" ? "Opening…" : "Documentation"}<ExternalLink size={12} aria-hidden />
+              {t("about.docs")}<ExternalLink size={12} aria-hidden />
             </Button>
-            <Button variant="ghost" icon={Sparkles} onClick={onOpenSettings}>Appearance settings</Button>
+            <Button variant="ghost" icon={Globe} onClick={() => void open(DEMO_URL, "demo")} disabled={opening !== null}>
+              {t("about.demo")}<ExternalLink size={12} aria-hidden />
+            </Button>
           </div>
+          <p className="field-hint">{t("about.demoNote")}</p>
         </div>
       </section>
 
       <div className="about-grid">
+        <section className="about-card glass-subtle about-steps">
+          <header><KeyRound size={16} aria-hidden /><h3>{t("about.connectTitle")}</h3><Badge tone="neutral">Keyless</Badge></header>
+          <ol className="about-step-list">
+            {steps.map((step, index) => {
+              const Icon = step.icon;
+              return (
+                <li key={step.title}>
+                  <span className="step-index">{index + 1}</span>
+                  <span className="step-icon"><Icon size={15} aria-hidden /></span>
+                  <div>
+                    <strong>{step.title}</strong>
+                    <p>{step.desc}</p>
+                  </div>
+                </li>
+              );
+            })}
+          </ol>
+          <p className="field-hint">{lang === "fa" ? "AXION هرگز کوکی، رمز یا توکن DeepSeek را نمی‌خواند یا ذخیره نمی‌کند." : "AXION never reads or stores DeepSeek cookies, passwords or tokens."}</p>
+        </section>
+
         <section className="about-card glass-subtle">
-          <header><Info size={16} aria-hidden /><h3>Runtime</h3><Badge tone={host?.running ? "success" : "error"}>{host?.running ? "Connected" : "Offline"}</Badge></header>
+          <header><RefreshCw size={16} aria-hidden /><h3>{t("about.updatesTitle")}</h3><Badge tone="accent">GitHub Actions</Badge></header>
+          <p>{t("about.updatesDesc")}</p>
+          <p className="field-hint">{t("about.makeInstaller")}</p>
+          <div className="btn-row">
+            <Button size="sm" variant="primary" icon={Download} onClick={() => void open(RELEASES_URL, "releases-updates")} disabled={opening !== null}>
+              {t("about.releases")}<ArrowUpRight size={12} aria-hidden />
+            </Button>
+            <Button size="sm" variant="secondary" icon={Globe} onClick={() => void open(DEMO_URL, "demo-updates")} disabled={opening !== null}>
+              {t("about.demo")}<ExternalLink size={12} aria-hidden />
+            </Button>
+          </div>
+        </section>
+
+        <section className="about-card glass-subtle">
+          <header><Cpu size={16} aria-hidden /><h3>{t("about.runtime")}</h3><Badge tone={host?.running ? "success" : "error"}>{host?.running ? t("settings.connected") : t("settings.offline")}</Badge></header>
           {host?.probe ? (
             <dl className="kv">
               <div><dt>AXION</dt><dd className="mono">{APP_VERSION}</dd></div>
-              <div><dt>Desktop shell</dt><dd>Tauri 2 · Rust host manager</dd></div>
-              <div><dt>Interface</dt><dd>React 19 · TypeScript · Vite</dd></div>
               <div><dt>Runtime host</dt><dd className="mono">v{host.probe.hostVersion} · protocol v{host.probe.protocolVersion}</dd></div>
               <div><dt>.NET runtime</dt><dd className="mono">{host.probe.dotnetVersion} · {host.probe.architecture}</dd></div>
               <div><dt>Engine</dt><dd>{host.probe.engine} {host.probe.engineVersion}</dd></div>
               <div><dt>Operating system</dt><dd>{host.probe.os}</dd></div>
-              <div><dt>Host process</dt><dd className="mono">{host.probe.processId > 0 ? `PID ${host.probe.processId}` : "Demo preview (no process)"}</dd></div>
+              <div><dt>Host process</dt><dd className="mono">{host.probe.processId > 0 ? `PID ${host.probe.processId}` : "Demo preview"}</dd></div>
             </dl>
           ) : (
-            <p className="inspector-muted">{host?.error ?? "The runtime host has not reported its probe yet."}</p>
+            <p className="inspector-muted">{host?.error ?? t("settings.offline")}</p>
           )}
-          <div className="card-actions">
-            <Button size="sm" variant="secondary" icon={RefreshCw} onClick={onOpenDoctor}>Open Doctor</Button>
+          <div className="btn-row">
+            <Button size="sm" variant="secondary" icon={RefreshCw} onClick={onOpenDoctor}>{t("settings.openDoctor")}</Button>
+            <Button size="sm" variant="ghost" icon={Sparkles} onClick={onOpenSettings}>{t("nav.settings")}</Button>
           </div>
         </section>
 
         <section className="about-card glass-subtle">
-          <header><Scale size={16} aria-hidden /><h3>License</h3></header>
-          <p>
-            AXION is free software released under the <strong>Apache License 2.0</strong>. The desktop shell builds on Grok Build Desktop (Apache-2.0). The bundled KeylessAgent engine is licensed under the <strong>MIT License</strong>; its original license text is preserved at <code>engine/KeylessAgent/LICENSE.txt</code>.
+          <header><FileText size={16} aria-hidden /><h3>{t("about.licenses")}</h3></header>
+          <p className="field-hint">
+            AXION · Apache-2.0 · KeylessAgent Core · MIT · <code>NOTICE</code> / <code>THIRD_PARTY_NOTICES.md</code>
           </p>
-          <ul className="about-list">
-            <li><FileText size={13} aria-hidden /><span><code>LICENSE</code> — Apache-2.0 for the AXION workspace.</span></li>
-            <li><FileText size={13} aria-hidden /><span><code>NOTICE</code> — upstream attribution and modifications.</span></li>
-            <li><FileText size={13} aria-hidden /><span><code>THIRD_PARTY_NOTICES.md</code> — dependency licenses.</span></li>
-          </ul>
-          <p className="muted">Full texts ship with the source repository and the documentation folder.</p>
-        </section>
-
-        <section className="about-card glass-subtle about-notices">
-          <header><FileText size={16} aria-hidden /><h3>Third-party notices</h3></header>
-          <div className="notice-table-wrap">
-            <table className="notice-table">
-              <thead><tr><th>Component</th><th>License</th><th>Use</th></tr></thead>
-              <tbody>
-                {NOTICES.map((item) => (
-                  <tr key={item.name}><td><strong>{item.name}</strong></td><td><Badge tone="neutral">{item.license}</Badge></td><td>{item.note}</td></tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
-
-        <section className="about-card glass-subtle">
-          <header><Sparkles size={16} aria-hidden /><h3>Update status</h3></header>
-          <p>AXION 1.0.0 has <strong>no automatic updater</strong>. Updates are manual: pull the repository and rebuild the desktop app with the documented commands.</p>
-          <dl className="kv">
-            <div><dt>Release channel</dt><dd>Source build</dd></div>
-            <div><dt>Validated target</dt><dd>Windows 11 (x64)</dd></div>
-            <div><dt>Other platforms</dt><dd>Not verified for this release</dd></div>
-          </dl>
-          <p className="muted">Linux packages and macOS builds require validation of the .NET engine, Chrome integration and packaging before they are supported.</p>
+          <details className="about-notices-details">
+            <summary>{lang === "fa" ? "نمایش مجوز مؤلفه‌ها" : "Show component licenses"}</summary>
+            <div className="notice-table-wrap">
+              <table className="notice-table">
+                <thead><tr><th>Component</th><th>License</th><th>Use</th></tr></thead>
+                <tbody>
+                  {NOTICES.map((item) => (
+                    <tr key={item.name}><td><strong>{item.name}</strong></td><td><Badge tone="neutral">{item.license}</Badge></td><td>{item.note}</td></tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </details>
         </section>
       </div>
 
-      <Notice tone="info" icon={Info}>
-        AXION is an independent project. It is not affiliated with, endorsed by, or connected to xAI, Grok, DeepSeek, or the KeylessAgent authors. DeepSeek is accessed only through KeylessAgent's existing authenticated browser workflow; AXION does not ship or claim an official DeepSeek API integration.
+      <Notice tone="info" icon={ShieldCheck}>
+        {lang === "fa"
+          ? "AXION یک پروژه مستقل است و به xAI، Grok، DeepSeek یا نویسندگان KeylessAgent وابسته نیست. DeepSeek فقط از طریق ورود مرورگری KeylessAgent استفاده می‌شود."
+          : "AXION is an independent project. It is not affiliated with xAI, Grok, DeepSeek or the KeylessAgent authors. DeepSeek is used only through KeylessAgent's authenticated browser workflow."}
       </Notice>
     </div>
   );

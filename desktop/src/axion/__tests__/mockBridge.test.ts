@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { DEMO_WORKSPACE, isDemoMode, mockCall, mockListen } from "../mockBridge";
+import { DEMO_WORKSPACE, isDemoMode, mockCall, mockListen, mockPickFiles } from "../mockBridge";
 import type { BrowserStatus, HostEvent, HostStatus, TurnEnvelope, WorkspaceInfo } from "../types";
 
 afterEach(() => {
@@ -9,6 +9,12 @@ afterEach(() => {
 describe("demo preview bridge (development only)", () => {
   it("is disabled when there is no window or no ?demo=1 flag", () => {
     expect(isDemoMode()).toBe(false);
+  });
+
+  it("returns workspace file paths for the demo composer", () => {
+    const files = mockPickFiles();
+    expect(files.length).toBeGreaterThan(0);
+    for (const file of files) expect(file.startsWith(DEMO_WORKSPACE)).toBe(true);
   });
 
   it("answers host.ping, workspace.inspect and browser.status with clearly marked demo data", async () => {

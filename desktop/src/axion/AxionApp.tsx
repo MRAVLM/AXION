@@ -1,6 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  Activity,
   CircleStop,
   FolderGit2,
   FolderOpen,
@@ -18,19 +17,18 @@ import {
   Settings2,
   Sparkles,
   Stethoscope,
-  Wrench,
 } from "lucide-react";
-import { call, isDemo, normalizeBridgeError } from "./bridge";
 import type { LucideIcon } from "lucide-react";
-import { ActivityList } from "./components/ActivityList";
+import { call, isDemo, normalizeBridgeError } from "./bridge";
 import { DEMO_WORKSPACE } from "./mockBridge";
+import { I18nProvider, resolveLang, translate } from "./i18n";
 import { useSettings } from "./useSettings";
 import { useHost } from "./useHost";
 import { useWorkspace, type WorkspaceController } from "./useWorkspace";
 import { isRunningStatus, useSessions, type SessionsController } from "./useSessions";
 import { accentForSettings, applyAccentToRoot, STATUS_LABEL } from "./theme";
 import { truncate } from "./text";
-import type { AgentStatus, PageId, PendingChange, SessionRecord, Toast, UndoResult, WorkspaceInfo } from "./types";
+import type { AgentStatus, PageId, PendingChange, SessionRecord, Toast, UndoResult } from "./types";
 import { TitleBar } from "./components/TitleBar";
 import { Sidebar } from "./components/Sidebar";
 import { Inspector } from "./components/Inspector";
@@ -39,27 +37,16 @@ import { CommandPalette, type CommandItem } from "./components/CommandPalette";
 import { ApprovalModal } from "./components/ApprovalModal";
 import { ToastHost } from "./components/ToastHost";
 import { ConfirmDialog } from "./components/Modal";
-import { cx } from "./components/ui";
+import { Spinner, cx } from "./components/ui";
 import { AgentPage } from "./pages/AgentPage";
-import { ProjectsPage } from "./pages/ProjectsPage";
-import { ChangesPage } from "./pages/ChangesPage";
-import { HistoryPage } from "./pages/HistoryPage";
-import { BrowserPage } from "./pages/BrowserPage";
-import { DoctorPage } from "./pages/DoctorPage";
-import { SettingsPage } from "./pages/SettingsPage";
-import { AboutPage } from "./pages/AboutPage";
 
-const PAGE_LABELS: Record<PageId, string> = {
-  agent: "Agent",
-  activity: "Activity",
-  projects: "Projects",
-  changes: "Changes",
-  history: "History",
-  browser: "Browser",
-  doctor: "Doctor",
-  settings: "Settings",
-  about: "About",
-};
+const ProjectsPage = lazy(() => import("./pages/ProjectsPage").then((m) => ({ default: m.ProjectsPage })));
+const ChangesPage = lazy(() => import("./pages/ChangesPage").then((m) => ({ default: m.ChangesPage })));
+const HistoryPage = lazy(() => import("./pages/HistoryPage").then((m) => ({ default: m.HistoryPage })));
+const BrowserPage = lazy(() => import("./pages/BrowserPage").then((m) => ({ default: m.BrowserPage })));
+const DoctorPage = lazy(() => import("./pages/DoctorPage").then((m) => ({ default: m.DoctorPage })));
+const SettingsPage = lazy(() => import("./pages/SettingsPage").then((m) => ({ default: m.SettingsPage })));
+const AboutPage = lazy(() => import("./pages/AboutPage").then((m) => ({ default: m.AboutPage })));
 
 interface ConfirmState {
   title: string;
@@ -80,10 +67,20 @@ function useCompactViewport(): boolean {
   return compact;
 }
 
+function PageFallback() {
+  return (
+    <div className="page-loading">
+      <Spinner label="Loading" />
+    </div>
+  );
+}
+
 export function AxionApp() {
   const { settings, update: updateSettings, reset: resetSettings } = useSettings();
   const host = useHost();
   const compact = useCompactViewport();
+  const lang = resolveLang(settings.language, typeof navigator !== "undefined" ? navigator.language : "en");
+  const tr = useCallback((key: string, vars?: Record<string, string>) => translate(lang, key, vars), [lang]);
 
   const [page, setPage] = useState<PageId>("agent");
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -109,6 +106,8 @@ export function AxionApp() {
   const workspaceRef = useRef<WorkspaceController | null>(null);
   const sessionsRef = useRef<SessionsController | null>(null);
   const stateRef = useRef({ page, paletteOpen, focusMode, zenMode, uiRequestCount: 0, settings });
+  const langRef = useRef(lang);
+  langRef.current = lang;
 
   const onWorkspaceOpened = useCallback(
     (path: string) => {
@@ -129,20 +128,22 @@ export function AxionApp() {
   const onFinalized = useCallback(
     (session: SessionRecord) => {
       if (session.status === "completed") {
-        pushToast({ tone: "success", title: "Turn completed", message: session.result?.summary ? truncate(session.result.summary, 120) : "KeylessAgent Core finished the request." });
+        pushToast({ tone: "success", title: tr("agent.turnDone"), message: session.result?.summary ? truncate(session.result.summary, 120) : "KeylessAgent Core" });
       } else if (session.status === "stopped") {
-        pushToast({ tone: "info", title: "Turn stopped", message: "KeylessAgent Core cancelled the turn." });
+        pushToast({ tone: "info", title: tr("agent.stopped") });
       }
       setPreview(null);
       void workspaceRef.current?.refreshCurrent(true);
       void workspaceRef.current?.refreshGit();
     },
-    [pushToast],
+    [pushToast, tr],
   );
 
   const sessions = useSessions({ pushToast, onFinalized });
   sessionsRef.current = sessions;
   stateRef.current = { page, paletteOpen, focusMode, zenMode, uiRequestCount: sessions.uiRequests.length, settings };
+
+  const running = sessions.active ? isRunningStatus(sessions.active.status) : false;
 
   const toggleFocus = useCallback(() => {
     const next = !stateRef.current.focusMode;
@@ -187,77 +188,131 @@ export function AxionApp() {
   const openSettings = useCallback(() => setPage("settings"), []);
   const openAbout = useCallback(() => setPage("about"), []);
   const openBrowser = useCallback(() => setPage("browser"), []);
+  const guardRunning = useCallback(() => {
+    if (!sessionsRef.current?.active || !isRunningStatus(sessionsRef.current.active.status)) return false;
+    pushToast({ tone: "warning", title: tr("agent.stop"), message: tr("sessions.runningBlocked") });
+    return true;
+  }, [pushToast, tr]);
+
   const browseWorkspace = useCallback(() => {
+    if (guardRunning()) return;
     void workspaceRef.current?.browseWorkspace();
+  }, [guardRunning]);
+
+  const selectProject = useCallback((id: string) => {
+    if (guardRunning()) return;
+    void workspaceRef.current?.selectProject(id);
+  }, [guardRunning]);
+
+  const newSession = useCallback(() => {
+    sessionsRef.current?.newSession();
+    setPage("agent");
   }, []);
+
+  const selectSession = useCallback(
+    (id: string) => {
+      if (guardRunning()) return;
+      const target = sessionsRef.current?.history.find((session) => session.id === id) ?? (sessionsRef.current?.active?.id === id ? sessionsRef.current.active : null);
+      if (!target) return;
+      const currentPath = workspaceRef.current?.current?.path.toLowerCase();
+      const open = async () => {
+        if (currentPath !== target.workspacePath.toLowerCase()) {
+          const ok = await workspaceRef.current?.openWorkspace(target.workspacePath, { remember: true, silent: true });
+          if (!ok) return;
+        }
+        sessionsRef.current?.openSession(id);
+        setPage("agent");
+      };
+      void open();
+    },
+    [guardRunning],
+  );
+
+  const renameSession = useCallback((id: string, title: string) => {
+    sessionsRef.current?.renameSession(id, title);
+    pushToast({ tone: "success", title: tr("sessions.renamed"), message: truncate(title, 48) });
+  }, [pushToast, tr]);
+
+  const deleteSession = useCallback((id: string) => {
+    if (sessionsRef.current?.active?.id === id && guardRunning()) return;
+    sessionsRef.current?.deleteSession(id);
+    setSelectedHistoryId((current) => (current === id ? null : current));
+    pushToast({ tone: "info", title: tr("sessions.deleted") });
+  }, [guardRunning, pushToast, tr]);
 
   const requestUndo = useCallback(() => {
     const current = workspaceRef.current?.current;
     if (!current) return;
+    const fa = langRef.current === "fa";
     setConfirm({
-      title: "Restore the latest backup?",
-      message: `AXION will ask KeylessAgent Core to restore files changed in the latest agent turn in ${current.name}. Later edits to those files by you or another tool are overwritten.`,
-      detail: `Workspace: ${current.path}\nLatest backup: ${current.backups.latest ?? "none"}\nBackups available: ${current.backups.count}\n\nCore enforces its own protected-branch and workspace checks before restoring.`,
-      confirmLabel: "Restore backup",
+      title: fa ? "آخرین پشتیبان بازگردانی شود؟" : "Restore the latest backup?",
+      message: fa
+        ? `AXION از KeylessAgent Core می‌خواهد فایل‌های آخرین نوبت را در ${current.name} بازگردانی کند. ویرایش‌های بعدی روی آن فایل‌ها از بین می‌روند.`
+        : `AXION will ask KeylessAgent Core to restore files changed in the latest agent turn in ${current.name}. Later edits to those files are overwritten.`,
+      detail: `${fa ? "پروژه" : "Workspace"}: ${current.path}\n${fa ? "آخرین پشتیبان" : "Latest backup"}: ${current.backups.latest ?? "—"}\n${fa ? "تعداد" : "Backups"}: ${current.backups.count}`,
+      confirmLabel: fa ? "بازگردانی" : "Restore backup",
       tone: "danger",
       action: async () => {
         try {
           const result = await call<UndoResult>("changes.undo_latest", { path: current.path, confirm: true });
-          pushToast({ tone: "success", title: "Backup restored", message: `${result.count} file${result.count === 1 ? "" : "s"} restored: ${result.restored.join(", ")}` });
+          pushToast({ tone: "success", title: fa ? "بازگردانی شد" : "Backup restored", message: `${result.count} · ${result.restored.join(", ")}` });
         } catch (caught) {
-          pushToast({ tone: "error", title: "Restore failed", message: normalizeBridgeError(caught).message });
+          pushToast({ tone: "error", title: tr("agent.failed"), message: normalizeBridgeError(caught).message });
         } finally {
           await workspaceRef.current?.refreshCurrent(true);
         }
       },
     });
-  }, [pushToast]);
+  }, [pushToast, tr]);
 
   const requestReset = useCallback(() => {
+    const fa = langRef.current === "fa";
     setConfirm({
-      title: "Reset UI preferences?",
-      message: "Language, theme, motion, density, font size, startup, composer defaults and layout preferences go back to their defaults.",
-      detail: "Not changed: workspace keyless.json, recent projects, recorded session history, backups and any files on disk.",
-      confirmLabel: "Reset preferences",
+      title: fa ? "تنظیمات رابط بازنشانی شود؟" : "Reset UI preferences?",
+      message: fa ? "زبان، تم، پس‌زمینه، انیمیشن، تراکم، اندازه فونت و چیدمان به حالت پیش‌فرض برمی‌گردند." : "Language, theme, background, motion, density, font size, startup and layout go back to defaults.",
+      detail: fa ? "فایل‌های پروژه، تاریخچه، پروژه‌ها و پشتیبان‌ها تغییر نمی‌کنند." : "Workspace files, projects, history and backups are not touched.",
+      confirmLabel: fa ? "بازنشانی" : "Reset preferences",
       tone: "danger",
       action: () => {
         resetSettings();
-        pushToast({ tone: "success", title: "UI preferences reset", message: "Appearance and layout are back to AXION defaults." });
+        pushToast({ tone: "success", title: fa ? "تنظیمات بازنشانی شد" : "UI preferences reset" });
       },
     });
   }, [pushToast, resetSettings]);
 
   const requestDeleteHistory = useCallback(
     (id: string) => {
+      const fa = langRef.current === "fa";
       const target = sessionsRef.current?.history.find((session) => session.id === id);
       setConfirm({
-        title: "Delete this recorded session?",
-        message: "The conversation, real activity and receipt data for this session are removed from AXION's local history.",
-        detail: `Session: ${target?.title ?? id}`,
-        confirmLabel: "Delete session",
+        title: fa ? "این نشست حذف شود؟" : "Delete this recorded session?",
+        message: fa ? "گفتگو و فعالیت‌های ثبت‌شده این نشست از تاریخچه محلی پاک می‌شود." : "The conversation, activity and receipt data for this session are removed from AXION's local history.",
+        detail: `${fa ? "نشست" : "Session"}: ${target?.title ?? id}`,
+        confirmLabel: fa ? "حذف نشست" : "Delete session",
         tone: "danger",
         action: () => {
           sessionsRef.current?.deleteHistory(id);
           setSelectedHistoryId((current): string | null => (current === id ? null : current));
-          pushToast({ tone: "info", title: "Recorded session deleted" });
+          pushToast({ tone: "info", title: tr("sessions.deleted") });
         },
       });
     },
-    [pushToast],
+    [pushToast, tr],
   );
 
   const requestClearHistory = useCallback(() => {
+    const fa = langRef.current === "fa";
     const count = sessionsRef.current?.history.length ?? 0;
     setConfirm({
-      title: "Clear all recorded history?",
-      message: `All ${count} recorded session${count === 1 ? "" : "s"} are removed from AXION's local storage. The active conversation stays open until you start a new session.`,
-      detail: "Workspace files, agent branches, commits, backups and keyless.json are not touched.",
-      confirmLabel: "Clear history",
+      title: fa ? "همه تاریخچه پاک شود؟" : "Clear all recorded history?",
+      message: fa ? `همه ${count} نشست ثبت‌شده از حافظه محلی پاک می‌شوند.` : `All ${count} recorded sessions are removed from AXION's local storage.`,
+      detail: fa ? "فایل‌های پروژه، شاخه‌ها، کامیت‌ها و پشتیبان‌ها دست‌نخورده می‌مانند." : "Workspace files, branches, commits and backups are not touched.",
+      confirmLabel: fa ? "پاک کردن تاریخچه" : "Clear history",
       tone: "danger",
       action: () => {
         sessionsRef.current?.clearHistory();
         setSelectedHistoryId(null);
-        pushToast({ tone: "info", title: "History cleared" });
+        pushToast({ tone: "info", title: fa ? "تاریخچه پاک شد" : "History cleared" });
       },
     });
   }, [pushToast]);
@@ -268,12 +323,12 @@ export function AxionApp() {
     try {
       await confirm.action();
     } catch (caught) {
-      pushToast({ tone: "error", title: "Action failed", message: normalizeBridgeError(caught).message });
+      pushToast({ tone: "error", title: tr("agent.failed"), message: normalizeBridgeError(caught).message });
     } finally {
       setConfirmBusy(false);
       setConfirm(null);
     }
-  }, [confirm, confirmBusy, pushToast]);
+  }, [confirm, confirmBusy, pushToast, tr]);
 
   // Startup: open the last workspace (or the demo workspace in browser preview).
   const startupDone = useRef(false);
@@ -293,17 +348,16 @@ export function AxionApp() {
     }
   }, [host.loading, settings.startup, settings.defaultWorkspace, workspace.openWorkspace]);
 
-  // Document-level settings: direction for Persian UI, title, font contract.
+  // Document language, direction and title.
   useEffect(() => {
     const root = document.documentElement;
-    root.dir = settings.language === "fa" ? "rtl" : "ltr";
-  }, [settings.language]);
+    root.lang = lang;
+    root.dir = lang === "fa" ? "rtl" : "ltr";
+  }, [lang]);
 
   useEffect(() => {
     document.title = workspace.current ? `AXION — ${workspace.current.name}` : "AXION";
   }, [workspace.current]);
-
-  const running = sessions.active ? isRunningStatus(sessions.active.status) : false;
 
   const agentStatus: AgentStatus = useMemo(() => {
     const hostDown = Boolean(host.status && !host.status.running && !host.loading);
@@ -322,14 +376,13 @@ export function AxionApp() {
     applyAccentToRoot(accent, agentStatus);
   }, [accent, agentStatus]);
 
-  // Clear a preview modal when its preview is no longer part of the active session.
   useEffect(() => {
     if (!preview) return;
     const stillPresent = sessions.active?.previews.some((item) => item.path === preview.path) ?? false;
     if (!stillPresent) setPreview(null);
   }, [preview, sessions.active?.previews]);
 
-  // Global keyboard shortcuts. Ctrl+K, Ctrl+Shift+F (Focus), Ctrl+Shift+Z (Zen), Esc exits Zen.
+  // Global shortcuts: Ctrl+K, Ctrl+Shift+F (Focus), Ctrl+Shift+Z (Zen), Esc exits Zen.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
@@ -364,46 +417,63 @@ export function AxionApp() {
   const agentRunning = running;
   const commands = useMemo<CommandItem[]>(() => {
     const items: CommandItem[] = [];
+    const fa = lang === "fa";
     const nav: Array<[PageId, string, LucideIcon]> = [
-      ["agent", "Agent", MessagesSquare],
-      ["projects", "Projects", FolderGit2],
-      ["changes", "Changes", GitCompareArrows],
-      ["activity", "Activity", Activity],
-      ["history", "History", HistoryIcon],
-      ["browser", "Browser", Globe],
-      ["doctor", "Doctor", Stethoscope],
-      ["settings", "Settings", Settings2],
-      ["about", "About", Info],
+      ["agent", tr("nav.agent"), MessagesSquare],
+      ["projects", tr("nav.projects"), FolderGit2],
+      ["changes", tr("nav.changes"), GitCompareArrows],
+      ["history", tr("nav.history"), HistoryIcon],
+      ["browser", tr("nav.browser"), Globe],
+      ["doctor", tr("nav.doctor"), Stethoscope],
+      ["settings", tr("nav.settings"), Settings2],
+      ["about", tr("nav.about"), Info],
     ];
     for (const [id, label, icon] of nav) {
-      items.push({ id: `nav-${id}`, group: "Navigate", title: `Go to ${label}`, subtitle: `Open the ${label} page`, icon, keywords: `page ${id}`, run: () => setPage(id) });
+      items.push({ id: `nav-${id}`, group: fa ? "رفتن" : "Navigate", title: fa ? `رفتن به ${label}` : `Go to ${label}`, icon, keywords: `page ${id} ${label}`, run: () => setPage(id) });
     }
     items.push(
-      { id: "act-new", group: "Actions", title: "New session", subtitle: "Clear the composer and start a fresh conversation", icon: Plus, run: () => sessionsRef.current?.newSession() },
-      { id: "act-changes", group: "Actions", title: "Review changes", subtitle: "Open the read-only Git diff viewer", icon: GitCompareArrows, run: () => openChanges() },
-      { id: "act-refresh", group: "Actions", title: "Refresh workspace", subtitle: "Re-inspect Git, tools, backups and config", icon: RefreshCw, run: () => { if (workspaceRef.current?.current) void workspaceRef.current.refreshCurrent(false); else pushToast({ tone: "info", title: "No workspace open" }); } },
+      { id: "act-new", group: fa ? "کارها" : "Actions", title: tr("sessions.new"), subtitle: fa ? "گفتگوی تازه در همین پروژه" : "Start a fresh conversation", icon: Plus, run: () => { sessionsRef.current?.newSession(); setPage("agent"); } },
+      { id: "act-changes", group: fa ? "کارها" : "Actions", title: tr("agent.reviewChanges"), subtitle: fa ? "نمایش تفاوت‌های Git" : "Open the read-only Git diff viewer", icon: GitCompareArrows, run: () => openChanges() },
+      { id: "act-refresh", group: fa ? "کارها" : "Actions", title: fa ? "به‌روزرسانی پروژه" : "Refresh workspace", icon: RefreshCw, run: () => { if (workspaceRef.current?.current) void workspaceRef.current.refreshCurrent(false); else pushToast({ tone: "info", title: tr("projects.noWorkspace") }); } },
     );
     if (agentRunning) {
-      items.push({ id: "act-stop", group: "Actions", title: "Stop agent", subtitle: "Ask KeylessAgent Core to cancel the running turn", icon: CircleStop, run: () => void sessionsRef.current?.stopTurn() });
+      items.push({ id: "act-stop", group: fa ? "کارها" : "Actions", title: tr("agent.stop"), icon: CircleStop, run: () => void sessionsRef.current?.stopTurn() });
     }
     if ((workspace.current?.backups.count ?? 0) > 0) {
-      items.push({ id: "act-undo", group: "Actions", title: "Restore latest backup…", subtitle: "Destructive — asks for confirmation first", icon: RotateCcw, keywords: "undo restore checkpoint", run: requestUndo });
+      items.push({ id: "act-undo", group: fa ? "کارها" : "Actions", title: tr("settings.restoreBackup"), icon: RotateCcw, keywords: "undo restore checkpoint", run: requestUndo });
     }
     items.push(
-      { id: "act-focus", group: "Actions", title: stateRef.current.focusMode ? "Exit Focus Mode" : "Enter Focus Mode", subtitle: "Hide side panels and keep the Agent Workspace", icon: Focus, shortcut: "Ctrl+Shift+F", run: toggleFocus },
-      { id: "act-zen", group: "Actions", title: stateRef.current.zenMode ? "Exit Zen Mode" : "Enter Zen Mode", subtitle: "Conversation, composer and minimal controls only", icon: Scan, shortcut: "Ctrl+Shift+Z", run: toggleZen },
-      { id: "act-perf", group: "Actions", title: stateRef.current.settings.performanceMode ? "Disable Performance Mode" : "Enable Performance Mode", subtitle: "Reduce blur, shadows and animation", icon: Gauge, run: () => updateSettings({ performanceMode: !stateRef.current.settings.performanceMode }) },
-      { id: "act-motion", group: "Actions", title: stateRef.current.settings.reduceMotion ? "Disable Reduce Motion" : "Enable Reduce Motion", subtitle: "Remove motion while keeping every control usable", icon: Sparkles, run: () => updateSettings({ reduceMotion: !stateRef.current.settings.reduceMotion }) },
+      { id: "act-focus", group: fa ? "کارها" : "Actions", title: stateRef.current.focusMode ? (fa ? "خروج از تمرکز" : "Exit Focus Mode") : (fa ? "حالت تمرکز" : "Enter Focus Mode"), icon: Focus, shortcut: "Ctrl+Shift+F", run: toggleFocus },
+      { id: "act-zen", group: fa ? "کارها" : "Actions", title: stateRef.current.zenMode ? (fa ? "خروج از زن" : "Exit Zen Mode") : (fa ? "حالت زن" : "Enter Zen Mode"), icon: Scan, shortcut: "Ctrl+Shift+Z", run: toggleZen },
+      { id: "act-perf", group: fa ? "کارها" : "Actions", title: tr("settings.performance"), icon: Gauge, run: () => updateSettings({ performanceMode: !stateRef.current.settings.performanceMode }) },
+      { id: "act-motion", group: fa ? "کارها" : "Actions", title: tr("settings.reduceMotion"), icon: Sparkles, run: () => updateSettings({ reduceMotion: !stateRef.current.settings.reduceMotion }) },
     );
     for (const project of workspace.projects.slice(0, 8)) {
-      items.push({ id: `project-${project.id}`, group: "Projects", title: `Open ${project.name}`, subtitle: project.path, icon: FolderOpen, keywords: "switch project workspace", run: () => void workspaceRef.current?.openWorkspace(project.path, { remember: true }) });
+      items.push({ id: `project-${project.id}`, group: tr("nav.projects"), title: `${tr("projects.open")} ${project.name}`, subtitle: project.path, icon: FolderOpen, keywords: "switch project workspace", run: () => { if (!guardRunning()) void workspaceRef.current?.openWorkspace(project.path, { remember: true }); } });
     }
-    for (const session of sessions.history.slice(0, 8)) {
-      items.push({ id: `session-${session.id}`, group: "Recorded sessions", title: truncate(session.title, 60), subtitle: `${session.workspaceName} · ${STATUS_LABEL[session.status]} · ${new Date(session.updatedAt).toLocaleDateString()}`, icon: HistoryIcon, keywords: "history replay session", run: () => { setSelectedHistoryId(session.id); setPage("history"); } });
+    const seen = new Set<string>();
+    const recentSessions: SessionRecord[] = [];
+    if (sessions.active) { recentSessions.push(sessions.active); seen.add(sessions.active.id); }
+    for (const session of sessions.history) {
+      if (seen.has(session.id)) continue;
+      recentSessions.push(session);
+      seen.add(session.id);
+    }
+    for (const session of recentSessions.slice(0, 10)) {
+      items.push({
+        id: `session-${session.id}`,
+        group: tr("sessions.title"),
+        title: truncate(session.title, 60),
+        subtitle: `${session.workspaceName} · ${fa ? tr(`agent.${session.status === "waiting_approval" ? "waitingApproval" : session.status}`) : STATUS_LABEL[session.status]}`,
+        icon: HistoryIcon,
+        keywords: "session switch open",
+        run: () => selectSession(session.id),
+      });
     }
     return items;
-  }, [agentRunning, focusMode, openChanges, pushToast, requestUndo, sessions.history, settings.performanceMode, settings.reduceMotion, toggleFocus, toggleZen, updateSettings, workspace.current?.backups.count, workspace.projects, zenMode]);
+  }, [agentRunning, guardRunning, lang, openChanges, pushToast, requestUndo, selectSession, sessions.active, sessions.history, toggleFocus, toggleZen, tr, updateSettings, workspace.current?.backups.count, workspace.projects]);
 
+  const effectivePage: PageId = page === "activity" ? "agent" : page;
   const sidebarVisible = !zenMode && !focusMode && !settings.sidebarCollapsed;
   const sidebarRendered = !zenMode && !focusMode;
   const inspectorVisible = !zenMode && !focusMode && !compact && !settings.inspectorCollapsed;
@@ -412,31 +482,46 @@ export function AxionApp() {
   const hostConnected = Boolean(host.status?.running);
   const uiRequest = sessions.uiRequests[0] ?? null;
 
+  const sidebarSessions = useMemo(() => {
+    const result: SessionRecord[] = [];
+    const seen = new Set<string>();
+    if (sessions.active) { result.push(sessions.active); seen.add(sessions.active.id); }
+    const currentPath = workspace.current?.path.toLowerCase();
+    for (const session of sessions.history) {
+      if (seen.has(session.id)) continue;
+      if (currentPath && session.workspacePath.toLowerCase() !== currentPath) continue;
+      result.push(session);
+      seen.add(session.id);
+    }
+    return result;
+  }, [sessions.active, sessions.history, workspace.current?.path]);
+
+  const agentNode = (
+    <AgentPage
+      workspace={workspace.current}
+      host={host.status}
+      hostLoading={host.loading}
+      settings={settings}
+      active={sessions.active}
+      waitingMessage={sessions.waitingMessage}
+      agentStatus={agentStatus}
+      preview={preview}
+      onClosePreview={() => setPreview(null)}
+      onSend={sessions.sendTurn}
+      onStop={sessions.stopTurn}
+      onNewSession={newSession}
+      onOpenProjects={openProjects}
+      onBrowse={browseWorkspace}
+      onOpenChanges={openChanges}
+      onOpenDoctor={openDoctor}
+      onToast={pushToast}
+    />
+  );
+
   let pageNode: React.ReactNode;
-  switch (page) {
+  switch (effectivePage) {
     case "agent":
-      pageNode = (
-        <AgentPage
-          workspace={workspace.current}
-          host={host.status}
-          hostLoading={host.loading}
-          settings={settings}
-          accent={accent}
-          active={sessions.active}
-          waitingMessage={sessions.waitingMessage}
-          agentStatus={agentStatus}
-          preview={preview}
-          onClosePreview={() => setPreview(null)}
-          onSend={sessions.sendTurn}
-          onStop={sessions.stopTurn}
-          onNewSession={sessions.newSession}
-          onOpenProjects={openProjects}
-          onBrowse={browseWorkspace}
-          onOpenChanges={openChanges}
-          onOpenDoctor={openDoctor}
-          onToast={pushToast}
-        />
-      );
+      pageNode = agentNode;
       break;
     case "projects":
       pageNode = (
@@ -473,18 +558,6 @@ export function AxionApp() {
         />
       );
       break;
-    case "activity":
-      pageNode = (
-        <ActivityPage
-          workspace={workspace.current}
-          active={sessions.active}
-          history={sessions.history}
-          onOpenAgent={() => setPage("agent")}
-          onOpenHistory={() => setPage("history")}
-          onOpenProjects={openProjects}
-        />
-      );
-      break;
     case "history":
       pageNode = (
         <HistoryPage
@@ -494,6 +567,7 @@ export function AxionApp() {
           onDelete={requestDeleteHistory}
           onClear={requestClearHistory}
           onOpenWorkspace={async (path) => {
+            if (guardRunning()) return false;
             const ok = await workspace.openWorkspace(path, { remember: true });
             if (ok) setPage("agent");
             return ok;
@@ -559,165 +633,106 @@ export function AxionApp() {
   }
 
   return (
-    <div className={cx("axion-app", zenMode && "zen-mode", focusMode && "focus-mode", isDemo() && "demo-mode")} data-page={page}>
-      <TitleBar
-        workspace={workspace.current}
-        pageLabel={PAGE_LABELS[page]}
-        agentStatus={agentStatus}
-        sidebarVisible={sidebarVisible}
-        inspectorVisible={inspectorVisible}
-        canToggleSidebar={!zenMode && !focusMode}
-        canToggleInspector={!zenMode && !focusMode && !compact}
-        zenMode={zenMode}
-        focusMode={focusMode}
-        onToggleSidebar={toggleSidebar}
-        onToggleInspector={toggleInspector}
-        onExitZen={() => setZenMode(false)}
-        onExitFocus={() => setFocusMode(false)}
-      />
-      <div className="app-body">
-        {sidebarRendered && (
-          <Sidebar
-            page={page}
-            onNavigate={(next) => { setPage(next); if (next !== "changes") setSelectedFile(null); }}
-            collapsed={settings.sidebarCollapsed}
-            onToggleCollapse={toggleSidebar}
-            workspace={workspace.current}
-            agentStatus={agentStatus}
-            hostConnected={hostConnected}
-            changedCount={changedCount}
-            historyCount={historyCount}
-            onOpenPalette={() => setPaletteOpen(true)}
-          />
-        )}
-        <main className="main-area" id="axion-main" tabIndex={-1}>
-          {pageNode}
-        </main>
-        {inspectorVisible && (
-          <Inspector
-            collapsed={!inspectorVisible}
-            width={settings.inspectorWidth}
-            onWidthCommit={(inspectorWidth) => updateSettings({ inspectorWidth })}
-            onCollapse={toggleInspector}
+    <I18nProvider lang={lang}>
+      <div className={cx("axion-app", zenMode && "zen-mode", focusMode && "focus-mode", isDemo() && "demo-mode")} data-page={effectivePage}>
+        <TitleBar
+          workspace={workspace.current}
+          pageLabel={tr(`nav.${effectivePage}`)}
+          agentStatus={agentStatus}
+          sidebarVisible={sidebarVisible}
+          inspectorVisible={inspectorVisible}
+          canToggleSidebar={!zenMode && !focusMode}
+          canToggleInspector={!zenMode && !focusMode && !compact}
+          zenMode={zenMode}
+          focusMode={focusMode}
+          onToggleSidebar={toggleSidebar}
+          onToggleInspector={toggleInspector}
+          onExitZen={() => setZenMode(false)}
+          onExitFocus={() => setFocusMode(false)}
+        />
+        <div className="app-body">
+          {sidebarRendered && (
+            <Sidebar
+              page={effectivePage}
+              onNavigate={(next) => { setPage(next); if (next !== "changes") setSelectedFile(null); }}
+              collapsed={settings.sidebarCollapsed}
+              onToggleCollapse={toggleSidebar}
+              workspace={workspace.current}
+              projects={workspace.projects}
+              onSelectProject={selectProject}
+              onBrowse={browseWorkspace}
+              onOpenProjects={openProjects}
+              agentStatus={agentStatus}
+              hostConnected={hostConnected}
+              changedCount={changedCount}
+              historyCount={historyCount}
+              onOpenPalette={() => setPaletteOpen(true)}
+              sessions={sidebarSessions}
+              activeSessionId={sessions.active?.id ?? null}
+              running={running}
+              onSelectSession={selectSession}
+              onNewSession={newSession}
+              onRenameSession={renameSession}
+              onDeleteSession={deleteSession}
+            />
+          )}
+          <main className="main-area" id="axion-main" tabIndex={-1}>
+            {effectivePage === "agent" ? pageNode : <Suspense fallback={<PageFallback />}>{pageNode}</Suspense>}
+          </main>
+          {inspectorVisible && (
+            <Inspector
+              collapsed={!inspectorVisible}
+              width={settings.inspectorWidth}
+              onWidthCommit={(inspectorWidth) => updateSettings({ inspectorWidth })}
+              onCollapse={toggleInspector}
+              workspace={workspace.current}
+              git={workspace.git}
+              host={host.status}
+              agentStatus={agentStatus}
+              activeSession={sessions.active}
+              onReviewChanges={() => openChanges()}
+              onOpenFile={openFileInChanges}
+              onPreviewSelect={(item) => {
+                setPreview(item);
+                setPage("agent");
+              }}
+              onUndoLatest={requestUndo}
+              onRefresh={() => void workspace.refreshCurrent(false)}
+              onOpenBrowser={openBrowser}
+              busy={confirmBusy || running}
+            />
+          )}
+        </div>
+        {!zenMode && (
+          <StatusBar
+            host={host.status}
             workspace={workspace.current}
             git={workspace.git}
-            host={host.status}
             agentStatus={agentStatus}
-            activeSession={sessions.active}
-            onReviewChanges={() => openChanges()}
-            onOpenFile={openFileInChanges}
-            onPreviewSelect={(item) => {
-              setPreview(item);
-              setPage("agent");
-            }}
-            onUndoLatest={requestUndo}
-            onRefresh={() => void workspace.refreshCurrent(false)}
-            onOpenBrowser={openBrowser}
-            busy={confirmBusy || running}
+            accent={accent}
+            onOpenPalette={() => setPaletteOpen(true)}
+            onOpenDoctor={openDoctor}
           />
         )}
-      </div>
-      {!zenMode && (
-        <StatusBar
-          host={host.status}
-          workspace={workspace.current}
-          git={workspace.git}
-          agentStatus={agentStatus}
-          accent={accent}
-          onOpenPalette={() => setPaletteOpen(true)}
-          onOpenDoctor={openDoctor}
+
+        <CommandPalette open={paletteOpen} items={commands} onClose={() => setPaletteOpen(false)} />
+
+        <ApprovalModal request={uiRequest} onResolve={(request, result) => void sessions.respondUiRequest(request, result)} />
+
+        <ConfirmDialog
+          open={confirm !== null}
+          title={confirm?.title ?? ""}
+          message={confirm?.message ?? ""}
+          detail={confirm?.detail}
+          confirmLabel={confirm?.confirmLabel ?? (lang === "fa" ? "تأیید" : "Confirm")}
+          tone={confirm?.tone}
+          busy={confirmBusy}
+          onCancel={() => { if (!confirmBusy) setConfirm(null); }}
+          onConfirm={() => void runConfirm()}
         />
-      )}
 
-      <CommandPalette open={paletteOpen} items={commands} onClose={() => setPaletteOpen(false)} />
-
-      <ApprovalModal request={uiRequest} onResolve={(request, result) => void sessions.respondUiRequest(request, result)} />
-
-      <ConfirmDialog
-        open={confirm !== null}
-        title={confirm?.title ?? ""}
-        message={confirm?.message ?? ""}
-        detail={confirm?.detail}
-        confirmLabel={confirm?.confirmLabel ?? "Confirm"}
-        tone={confirm?.tone}
-        busy={confirmBusy}
-        onCancel={() => { if (!confirmBusy) setConfirm(null); }}
-        onConfirm={() => void runConfirm()}
-      />
-
-      <ToastHost toasts={toasts} onDismiss={dismissToast} />
-    </div>
-  );
-}
-
-interface ActivityPageProps {
-  workspace: WorkspaceInfo | null;
-  active: SessionRecord | null;
-  history: SessionRecord[];
-  onOpenAgent: () => void;
-  onOpenHistory: () => void;
-  onOpenProjects: () => void;
-}
-
-function ActivityPage({ workspace, active, history, onOpenAgent, onOpenHistory, onOpenProjects }: ActivityPageProps) {
-  const recent = useMemo(() => history.filter((session) => session.activities.length > 0).slice(0, 8), [history]);
-  return (
-    <div className="page activity-page">
-      <header className="section-header">
-        <div>
-          <h2>Activity</h2>
-          <p>Every row is a real event reported by KeylessAgent Core during a turn. AXION never invents activity, simulates progress or polls a fake timeline.</p>
-        </div>
-        <div className="section-actions">
-          <button type="button" className="btn btn-secondary btn-sm" onClick={onOpenAgent}><MessagesSquare size={14} aria-hidden /><span>Agent</span></button>
-          <button type="button" className="btn btn-ghost btn-sm" onClick={onOpenHistory}><HistoryIcon size={14} aria-hidden /><span>History</span></button>
-        </div>
-      </header>
-
-      {!workspace ? (
-        <div className="activity-empty-card glass-subtle">
-          <div className="empty-icon"><Wrench size={22} strokeWidth={1.6} aria-hidden /></div>
-          <h3>No workspace open</h3>
-          <p>Open a project and send a request from the Agent Workspace. Real engine activity for the live session appears here as it happens.</p>
-          <button type="button" className="btn btn-primary" onClick={onOpenProjects}><FolderGit2 size={15} aria-hidden /><span>Open Projects</span></button>
-        </div>
-      ) : (
-        <div className="activity-layout">
-          <section className="activity-live glass-subtle">
-            <header className="browser-section-head">
-              <div>
-                <h3>Live session activity {active && <span className="count-pill">{active.activities.length}</span>}</h3>
-                <p>{active ? `${active.title} · ${STATUS_LABEL[active.status]}` : `Workspace ${workspace.name} · no active session`}</p>
-              </div>
-              <button type="button" className="btn btn-secondary btn-sm" onClick={onOpenAgent}><MessagesSquare size={14} aria-hidden /><span>Back to Agent</span></button>
-            </header>
-            <ActivityList
-              activities={active?.activities ?? []}
-              emptyTitle={active ? "No activity recorded yet" : "No active session"}
-              emptyMessage={active ? "Real KeylessAgent activity for this session appears here as soon as Core reports it." : "Send a request from the Agent Workspace to start a live session."}
-            />
-          </section>
-
-          <aside className="activity-recent glass-subtle">
-            <header className="browser-section-head">
-              <div><h3>Recent recorded activity</h3><p>Sessions saved on this computer</p></div>
-            </header>
-            {recent.length === 0 ? (
-              <p className="inspector-muted">Completed sessions with recorded activity appear here for replay and receipts.</p>
-            ) : (
-              <ul className="recent-session-list">
-                {recent.map((session) => (
-                  <li key={session.id}>
-                    <strong>{truncate(session.title, 48)}</strong>
-                    <span>{session.activities.length} activities · {STATUS_LABEL[session.status]}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-            <button type="button" className="btn btn-ghost btn-sm" onClick={onOpenHistory}><HistoryIcon size={14} aria-hidden /><span>Open History</span></button>
-          </aside>
-        </div>
-      )}
-    </div>
+        <ToastHost toasts={toasts} onDismiss={dismissToast} />
+      </div>
+    </I18nProvider>
   );
 }
