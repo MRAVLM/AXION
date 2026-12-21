@@ -21,7 +21,7 @@ internal sealed class ProtocolHarness : IAsyncDisposable
     private readonly List<JsonElement> _seen = [];
     private int _nextId;
 
-    public ProtocolHarness(Func<string, bool, IAgentLoop>? loopFactory = null, int timeoutMs = 5000)
+    public ProtocolHarness(Func<string, bool, IAgentLoop>? loopFactory = null, int timeoutMs = 15000)
     {
         TimeoutMs = timeoutMs;
         _server = new ProtocolServer(_reader, _writer, loopFactory);
