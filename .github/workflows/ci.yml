@@ -235,7 +235,9 @@ jobs:
         working-directory: desktop
         env:
           APPIMAGE_EXTRACT_AND_RUN: "1"
-        run: npm run tauri build -- --bundles appimage,deb
+          # linuxdeploy ships an old strip that fails on modern .relr.dyn sections
+          NO_STRIP: "true"
+        run: npm run tauri build -- --verbose --bundles appimage,deb
 
       - name: Upload Linux packages
         uses: actions/upload-artifact@v4
