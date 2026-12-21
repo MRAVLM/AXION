@@ -224,6 +224,10 @@ jobs:
           chmod +x engine-dist/linux-x64/AxionHost desktop/src-tauri/resources/engine/AxionHost
           find engine-dist/linux-x64 desktop/src-tauri/resources/engine -path '*/.playwright/node/*' -type f -name node -exec chmod +x {} +
           test -x desktop/src-tauri/resources/engine/AxionHost
+          # Optional LTTng tracing provider links liblttng-ust.so.0, which Ubuntu 22.04+ dropped.
+          # It is not needed at runtime, and linuxdeploy fails when it cannot resolve it.
+          rm -f engine-dist/linux-x64/libcoreclrtraceptprovider.so \
+            desktop/src-tauri/resources/engine/libcoreclrtraceptprovider.so
 
       - name: Host protocol smoke test
         run: python tests/host_smoke.py engine-dist/linux-x64/AxionHost
@@ -237,7 +241,7 @@ jobs:
           APPIMAGE_EXTRACT_AND_RUN: "1"
           # linuxdeploy ships an old strip that fails on modern .relr.dyn sections
           NO_STRIP: "true"
-        run: npm run tauri build -- --verbose --bundles appimage,deb
+        run: npm run tauri build -- --bundles appimage,deb
 
       - name: Upload Linux packages
         uses: actions/upload-artifact@v4

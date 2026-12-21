@@ -158,7 +158,9 @@ Installers are built by GitHub Actions on every push and pull request:
     `dotnet publish -r linux-x64 --self-contained true` into `engine-dist/linux-x64` plus
     `remote/` copies with executable bits; host protocol smoke test; `cargo test`;
     `npm run tauri build -- --bundles appimage,deb` (with `APPIMAGE_EXTRACT_AND_RUN=1` and
-    `NO_STRIP=true`, because linuxdeploy's old strip fails on modern `.relr.dyn` sections);
+    `NO_STRIP=true`, because linuxdeploy's old strip fails on modern `.relr.dyn` sections,
+    and removing the optional `libcoreclrtraceptprovider.so`, whose `liblttng-ust.so.0`
+    dependency Ubuntu 22.04+ no longer ships);
     uploads `axion-linux-x64-installer` containing the `.AppImage` and `.deb`.
   - `android` on `ubuntu-latest`: Java 17, Android SDK platform 35 + build-tools 35.0.0,
     Gradle 8.9; runs `gradle assembleRelease` in `mobile/android` (the Gradle task copies
