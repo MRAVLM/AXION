@@ -310,8 +310,12 @@ jobs:
           path: release-assets
           merge-multiple: true
 
-      - name: List release assets
-        run: ls -lh release-assets
+      - name: Flatten and list release assets
+        shell: bash
+        run: |
+          find release-assets -mindepth 2 -type f -exec mv -n {} release-assets/ \;
+          find release-assets -mindepth 1 -type d -empty -delete
+          ls -lh release-assets
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
