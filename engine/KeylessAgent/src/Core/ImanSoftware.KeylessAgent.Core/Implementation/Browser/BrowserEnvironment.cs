@@ -99,29 +99,87 @@ return client;
         var candidates = new List<string>();
 
         if (!string.IsNullOrWhiteSpace(configuredPath))
-            candidates.Add(configuredPath);
-
-        // Registry: HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\chrome.exe
-        try
         {
-            using var key = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(
-                @"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\chrome.exe");
-            if (key?.GetValue(null) is string registered && File.Exists(registered))
-                candidates.Add(registered);
-        }
-        catch
-        {
-            // Registry unavailable: fall through to the file-system locations.
+            var expanded = Environment.ExpandEnvironmentVariables(configuredPath.Trim());
+            if (File.Exists(expanded))
+                return Task.FromResult<string?>(expanded);
+            candidates.Add(expanded);
         }
 
-        var programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
-        var programFilesX86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
-        var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        candidates.Add(Path.Combine(programFiles, "Google", "Chrome", "Application", "chrome.exe"));
-        candidates.Add(Path.Combine(programFilesX86, "Google", "Chrome", "Application", "chrome.exe"));
-        candidates.Add(Path.Combine(localAppData, "Google", "Chrome", "Application", "chrome.exe"));
+        if (OperatingSystem.IsWindows())
+        {
+            // Registry: HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\chrome.exe
+            try
+            {
+                using var key = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(
+                    @"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\chrome.exe");
+                if (key?.GetValue(null) is string registered && File.Exists(registered))
+                    candidates.Add(registered);
+            }
+            catch
+            {
+                // Registry unavailable: fall through to the file-system locations.
+            }
 
-        return Task.FromResult(candidates.FirstOrDefault(File.Exists));
+            var programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+            var programFilesX86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
+            var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            if (!string.IsNullOrEmpty(programFiles))
+                candidates.Add(Path.Combine(programFiles, "Google", "Chrome", "Application", "chrome.exe"));
+            if (!string.IsNullOrEmpty(programFilesX86))
+                candidates.Add(Path.Combine(programFilesX86, "Google", "Chrome", "Application", "chrome.exe"));
+            if (!string.IsNullOrEmpty(localAppData))
+                candidates.Add(Path.Combine(localAppData, "Google", "Chrome", "Application", "chrome.exe"));
+        }
+        else if (OperatingSystem.IsMacOS())
+        {
+            candidates.Add("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome");
+            candidates.Add("/Applications/Chromium.app/Contents/MacOS/Chromium");
+            candidates.Add("/Applications/Google Chrome Canary.app/Contents/MacOS/Google Chrome Canary");
+        }
+        else
+        {
+            // Linux distributions ship Google Chrome or Chromium under several names.
+            candidates.Add("/usr/bin/google-chrome");
+            candidates.Add("/usr/bin/google-chrome-stable");
+            candidates.Add("/usr/bin/chromium");
+            candidates.Add("/usr/bin/chromium-browser");
+            candidates.Add("/snap/bin/chromium");
+            candidates.Add("/opt/google/chrome/chrome");
+        }
+
+        if (!OperatingSystem.IsWindows())
+        {
+            foreach (var name in new[] { "google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "chrome" })
+            {
+                var onPath = FindOnPath(name);
+                if (onPath is not null)
+                    candidates.Add(onPath);
+            }
+        }
+
+        return Task.FromResult(candidates.FirstOrDefault(path => !string.IsNullOrWhiteSpace(path) && File.Exists(path)));
+    }
+
+    private static string? FindOnPath(string executable)
+    {
+        var pathVariable = Environment.GetEnvironmentVariable("PATH");
+        if (string.IsNullOrWhiteSpace(pathVariable))
+            return null;
+        foreach (var directory in pathVariable.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+        {
+            try
+            {
+                var candidate = Path.Combine(directory.Trim(), executable);
+                if (File.Exists(candidate))
+                    return candidate;
+            }
+            catch
+            {
+                // Ignore malformed PATH entries.
+            }
+        }
+        return null;
     }
 
     public async Task<(object? Browser, object Context)> AttachCdpAsync(IPlaywright playwright, int port, CancellationToken cancellationToken = default)
@@ -153,7 +211,10 @@ return client;
         {
             FileName = chromePath,
             Arguments = arguments,
-            UseShellExecute = true,
+            // On Windows the shell launch keeps the existing behavior. On Linux/macOS the
+            // executable must be started directly so flags and the profile path are passed
+            // exactly as composed (UseShellExecute=true is not a direct exec on Unix).
+            UseShellExecute = OperatingSystem.IsWindows(),
         };
 
         using var process = Process.Start(startInfo);

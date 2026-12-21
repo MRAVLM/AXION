@@ -2,6 +2,10 @@
   "name": "axion-desktop",
   "private": true,
   "version": "1.0.0",
+  "description": "AXION — Premium AI Coding Desktop Environment powered by KeylessAgent Core",
+  "author": "Amir Ali Marjani (MRAVLM)",
+  "license": "Apache-2.0",
+  "homepage": "https://github.com/MRAVLM/AXION",
   "type": "module",
   "scripts": {
     "dev": "vite",

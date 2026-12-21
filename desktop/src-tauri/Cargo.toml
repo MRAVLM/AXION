@@ -2,7 +2,7 @@
 name = "axion-desktop"
 version = "1.0.0"
 description = "AXION — Premium AI Coding Desktop Environment"
-authors = ["AXION contributors"]
+authors = ["Amir Ali Marjani (MRAVLM)"]
 license = "Apache-2.0"
 repository = "https://github.com/MRAVLM/AXION"
 edition = "2021"

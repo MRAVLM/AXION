@@ -196,7 +196,7 @@ const D: Record<string, Entry> = {
   "about.step4Title": { en: "Send a request", fa: "درخواست بفرستید" },
   "about.step4Desc": { en: "Return to Agent and send your request. Every turn runs through KeylessAgent Core and asks before risky work.", fa: "به بخش عامل برگردید و درخواست را بفرستید. هر نوبت از KeylessAgent Core رد می‌شود و قبل از کار پرخطر اجازه می‌گیرد." },
   "about.updatesTitle": { en: "Updates and downloads", fa: "به‌روزرسانی و دانلود" },
-  "about.updatesDesc": { en: "GitHub Actions tests and builds the Windows installer. Each tagged release publishes a new installer on GitHub Releases. AXION 1.0.0 has no silent auto-updater yet: download the new installer and run it to update.", fa: "GitHub Actions تست‌ها را اجرا و نصب‌کننده ویندوز را می‌سازد. هر نسخه با برچسب جدید در GitHub Releases منتشر می‌شود. نسخه 1.0.0 هنوز به‌روزرسانی خودکار بی‌صدا ندارد: نصب‌کننده جدید را دانلود و اجرا کنید." },
+  "about.updatesDesc": { en: "GitHub Actions tests and builds AXION for Windows, macOS and Linux, and each tagged release publishes all installers together on GitHub Releases. AXION 1.0.0 has no silent auto-updater yet: download the new installer for your platform and install it to update.", fa: "GitHub Actions نسخه‌های ویندوز، مک و لینوکس AXION را آزمایش و آماده می‌کند و هر انتشار برچسب‌دار همه نصب‌کننده‌ها را کنار هم در GitHub Releases منتشر می‌کند. نسخه 1.0.0 هنوز به‌روزرسانی خودکار بی‌صدا ندارد: نصب‌کننده جدید پلتفرم خود را دانلود و نصب کنید." },
   "about.releases": { en: "GitHub Releases", fa: "انتشارهای GitHub" },
   "about.repo": { en: "GitHub repository", fa: "مخزن GitHub" },
   "about.demo": { en: "Online demo", fa: "دموی آنلاین" },
@@ -204,7 +204,8 @@ const D: Record<string, Entry> = {
   "about.runtime": { en: "Runtime", fa: "موتور اجرا" },
   "about.licenses": { en: "Licenses and notices", fa: "مجوزها و اعلان‌ها" },
   "about.demoNote": { en: "The online demo is a UI preview only. Real turns run in the desktop app.", fa: "دموی آنلاین فقط پیش‌نمایش رابط است. اجرای واقعی داخل برنامه دسکتاپ انجام می‌شود." },
-  "about.makeInstaller": { en: "Installer is built automatically on GitHub Actions (Windows, MSVC).", fa: "نصب‌کننده به‌صورت خودکار در GitHub Actions (ویندوز، MSVC) ساخته می‌شود." },
+  "about.makeInstaller": { en: "Installers are built automatically on GitHub Actions for Windows (NSIS/MSI), macOS (DMG/app zip) and Linux (AppImage/deb).", fa: "نصب‌کننده‌ها به‌صورت خودکار در GitHub Actions برای ویندوز (NSIS/MSI)، مک (DMG و zip برنامه) و لینوکس (AppImage/deb) ساخته می‌شوند." },
+  "about.copyright": { en: "© 2026 Amir Ali Marjani (MRAVLM) · امیرعلی مرجانی · Apache-2.0", fa: "© ۲۰۲۶ امیرعلی مرجانی (MRAVLM) · Amir Ali Marjani · Apache-2.0" },
 
   // Common
   "common.close": { en: "Close", fa: "بستن" },

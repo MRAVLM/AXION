@@ -106,14 +106,22 @@ requests are streamed to connected phones; the first answer from desktop or phon
 - `scripts/build-engine.ps1` publishes `AxionHost` (`win-x64`, self-contained) into
   `engine-dist/win-x64` and `desktop/src-tauri/resources/engine`, and copies `remote/`
   into `engine-dist/win-x64/remote` and `desktop/src-tauri/resources/remote`.
+- On macOS and Linux, CI publishes `AxionHost` for `osx-arm64` or `linux-x64` into
+  `engine-dist/<rid>` and `desktop/src-tauri/resources/engine`, copies `remote/` into
+  both `engine-dist/<rid>/remote` and `desktop/src-tauri/resources/remote`, and sets the
+  executable bit on `AxionHost` and the bundled Playwright Node runtime.
 - `desktop/src-tauri/tauri.conf.json` maps `resources/engine` and `resources/remote` in
   map form and uses a strict CSP.
-- `.github/workflows/ci.yml` also builds a macOS arm64 (`osx-arm64` host + Tauri app/dmg)
-  package on `macos-latest`.
+- `.github/workflows/ci.yml` builds Windows x64 (NSIS + MSI), macOS arm64 (app + DMG) and
+  Linux x64 (AppImage + deb). A tag push `v*` runs one `release` job after all three
+  platform jobs succeed and publishes every asset together in a single GitHub Release.
 - `desktop/legacy/` keeps the original Grok Build Desktop tree for attribution/reference;
   it is not built.
 
 ## Platform status
 
-Windows 11 x64 is the primary locally tested platform. macOS Apple Silicon is built and
-packaged by GitHub Actions CI; Linux is not packaged.
+Windows 11 x64 is the primary locally tested platform. macOS Apple Silicon
+(`aarch64-apple-darwin`) and Linux x64 (`linux-x64`) are built and packaged by GitHub
+Actions CI, including Linux AppImage and `.deb` packages. Intel macOS and Linux arm64
+packages are not produced yet. AXION 1.0.0 has no silent auto-updater and the installers
+are unsigned.

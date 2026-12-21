@@ -1,10 +1,10 @@
 """AXION .NET host protocol smoke test.
 
-Spawns the published AxionHost.exe (self-contained) and verifies the real NDJSON
+Spawns the published AxionHost (self-contained) and verifies the real NDJSON
 stdio protocol: handshake, workspace inspection, git diff reads, structured errors,
 tool/doctor diagnostics, config validation and graceful shutdown.
 
-Usage: python tests/host_smoke.py [path-to-AxionHost.exe]
+Usage: python tests/host_smoke.py [path-to-AxionHost]
 """
 
 from __future__ import annotations
@@ -24,7 +24,11 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_HOST = ROOT / "engine-dist" / "win-x64" / "AxionHost.exe"
+DEFAULT_HOST = ROOT / "engine-dist" / (
+    "win-x64/AxionHost.exe" if sys.platform.startswith("win")
+    else "osx-arm64/AxionHost" if sys.platform == "darwin"
+    else "linux-x64/AxionHost"
+)
 
 
 class HostClient:

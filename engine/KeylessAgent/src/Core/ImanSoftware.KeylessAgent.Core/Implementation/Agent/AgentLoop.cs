@@ -145,7 +145,7 @@ internal sealed class AgentLoop : IAgentLoop
             "You CAN create/modify files with @@newfile/@@updatefile/@@editfile/@@movefile — you DO execute commands yourself via @@runcommand. Never give the user commands to run.",
             "Missing tools: never edit, move or create files via python/node/shell when a file command exists; if a needed tool is missing (e.g. dotnet for a build), say so in @@say, skip that verification, finish the rest, and tell the user what to install — never retry a missing tool.",
             $"Environment: {envSummary}",
-            "Commands run in cmd.exe on Windows (built-ins like mkdir/dir/type and && chains work); for files and folders prefer @@newfile/@@editfile/@@movefile — a new file's parent folders are created automatically.",
+            "Commands run in cmd.exe on Windows and /bin/sh -c on Linux/macOS (built-ins, pipes and && chains work); for files and folders prefer @@newfile/@@editfile/@@movefile — a new file's parent folders are created automatically.",
             gitNote,
             "[CONTEXT] This message carries: " + contextMode.ToString().ToLowerInvariant() + " workspace context. Change it for the NEXT message with @@context snapshot|changed|files|none (files needs <<<PATHS ... PATHS>>> with one path per line).",
             $"[CONTEXT] This message carries: {contextMode.ToString().ToLowerInvariant()} workspace context. Change it for the NEXT message with @@context snapshot|changed|files|none (files needs <<<PATHS ... PATHS>>> with one path per line).",

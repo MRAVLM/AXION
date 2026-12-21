@@ -17,6 +17,7 @@
 
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using System.Text;
 using Microsoft.Playwright;
 
 namespace ImanSoftware.KeylessAgent.Core.Implementation.Browser;
@@ -377,6 +378,8 @@ internal static IPage? PickChatPage(IBrowserContext context)
     /// <summary>All visible top-level Chrome windows (class Chrome_WidgetWin_1) of our processes.</summary>
     private static IReadOnlyList<IntPtr> FindChromeWindowHandles(int launchedProcessId, string userDataDir, int debugPort)
     {
+        if (!OperatingSystem.IsWindows())
+            return [];
         var ours = CollectOurChromeProcessIds(launchedProcessId, userDataDir, debugPort);
         var handles = new List<IntPtr>();
         if (ours.Count == 0)
@@ -409,19 +412,27 @@ internal static IPage? PickChatPage(IBrowserContext context)
     internal static List<(int Pid, int ParentPid, string? CommandLine)> GetChromeProcessInfos()
     {
         var chromeProcesses = new List<(int Pid, int ParentPid, string? CommandLine)>();
-        foreach (var process in Process.GetProcessesByName("chrome"))
+        var seen = new HashSet<int>();
+        var processNames = OperatingSystem.IsWindows()
+            ? new[] { "chrome" }
+            : new[] { "chrome", "chromium", "chromium-browser", "google-chrome", "google-chrome-stable" };
+        foreach (var processName in processNames)
         {
-            try
+            foreach (var process in Process.GetProcessesByName(processName))
             {
-                chromeProcesses.Add((process.Id, GetParentProcessId(process.Id), TryReadCommandLine(process.Id)));
-            }
-            catch
-            {
-                // A dying process between enumeration and query is normal.
-            }
-            finally
-            {
-                process.Dispose();
+                try
+                {
+                    if (seen.Add(process.Id))
+                        chromeProcesses.Add((process.Id, GetParentProcessId(process.Id), TryReadCommandLine(process.Id)));
+                }
+                catch
+                {
+                    // A dying process between enumeration and query is normal.
+                }
+                finally
+                {
+                    process.Dispose();
+                }
             }
         }
 
@@ -592,6 +603,30 @@ internal static IPage? PickChatPage(IBrowserContext context)
     /// <summary>The parent process id of <paramref name="processId"/>, or 0 when unavailable.</summary>
     private static int GetParentProcessId(int processId)
     {
+        if (OperatingSystem.IsLinux())
+        {
+            try
+            {
+                var stat = File.ReadAllText($"/proc/{processId}/stat");
+                var close = stat.LastIndexOf(')');
+                if (close > 0)
+                {
+                    var fields = stat[(close + 2)..].Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                    if (fields.Length > 1 && int.TryParse(fields[1], out var ppid))
+                        return ppid;
+                }
+            }
+            catch
+            {
+                // Process exited or /proc is unavailable.
+            }
+            return 0;
+        }
+        if (OperatingSystem.IsMacOS())
+            return TryReadParentFromPs(processId);
+        if (!OperatingSystem.IsWindows())
+            return 0;
+
         try
         {
             var handle = OpenProcess(ProcessQueryLimitedInformation, false, (uint)processId);
@@ -621,6 +656,25 @@ internal static IPage? PickChatPage(IBrowserContext context)
     /// </summary>
     private static string? TryReadCommandLine(int processId)
     {
+        if (OperatingSystem.IsLinux())
+        {
+            try
+            {
+                var raw = File.ReadAllBytes($"/proc/{processId}/cmdline");
+                if (raw.Length == 0)
+                    return null;
+                return Encoding.UTF8.GetString(raw).TrimEnd('\0').Replace('\0', ' ');
+            }
+            catch
+            {
+                return null;
+            }
+        }
+        if (OperatingSystem.IsMacOS())
+            return TryReadCommandLineFromPs(processId);
+        if (!OperatingSystem.IsWindows())
+            return null;
+
         if (!Environment.Is64BitProcess || !Environment.Is64BitOperatingSystem)
             return null;
 
@@ -658,6 +712,48 @@ internal static IPage? PickChatPage(IBrowserContext context)
         {
             return null;
         }
+    }
+
+    private static string? RunPs(int processId, string format)
+    {
+        try
+        {
+            var startInfo = new ProcessStartInfo
+            {
+                FileName = "ps",
+                Arguments = $"-o {format} -p {processId}",
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+            };
+            using var process = Process.Start(startInfo);
+            if (process is null)
+                return null;
+            var output = process.StandardOutput.ReadToEnd();
+            if (!process.WaitForExit(1500))
+            {
+                try { process.Kill(entireProcessTree: true); } catch { /* best effort */ }
+                return null;
+            }
+            return output.Trim();
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static int TryReadParentFromPs(int processId)
+    {
+        var output = RunPs(processId, "ppid=");
+        return int.TryParse(output?.Trim(), out var ppid) ? ppid : 0;
+    }
+
+    private static string? TryReadCommandLineFromPs(int processId)
+    {
+        var output = RunPs(processId, "command=");
+        return string.IsNullOrWhiteSpace(output) ? null : output.Trim();
     }
 
     private static long ReadInt64(IntPtr process, long address)

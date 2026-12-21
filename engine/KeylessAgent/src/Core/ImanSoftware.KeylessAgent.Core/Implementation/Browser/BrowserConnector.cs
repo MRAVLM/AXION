@@ -191,7 +191,7 @@ internal sealed class BrowserConnector : IBrowserConnector
         if (chromePath is null)
         {
             return Outcome.Failure<BrowserAttachment>(new OutcomeError(
-                "chrome.exe was not found (set Browser.ChromePath).",
+                "Chrome was not found (set Browser.ChromePath).",
                 ErrorCodes.BrowserConnectionFailed, OutcomeErrorType.NotFound));
         }
 
@@ -385,6 +385,8 @@ private void VerifyLaunchedWindowBounds(
     {
         if (OpenTabOverride is not null)
             return; // test seam: no real Chrome exists to verify.
+        if (!OperatingSystem.IsWindows())
+            return; // window-handle verification is Win32-only; CDP still applies the requested bounds.
 
         try
         {

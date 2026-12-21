@@ -1,8 +1,9 @@
 # Third-party notices
 
-AXION is distributed under Apache-2.0. The components below are included in, or are
-required by, the source tree or the built application. Full license texts for upstream
-repositories in this tree are preserved in place.
+AXION © 2026 Amir Ali Marjani (MRAVLM) — امیرعلی مرجانی. AXION is distributed under
+Apache-2.0. The components below are included in, or are required by, the source tree or
+the built application. Full license texts for upstream repositories in this tree are
+preserved in place.
 
 ## Upstream repositories included in this tree
 

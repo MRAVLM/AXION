@@ -344,7 +344,11 @@ export function RemotePage({ workspace, host, pushToast, onOpenBrowse, onOpenPro
                 </div>
                 <p className="card-note">
                   Anyone on your network with this token can send requests to AXION. It is generated once and stored locally in{" "}
-                  <span className="mono">%LOCALAPPDATA%\AXION\remote-token.txt</span>.
+                  <span className="mono">
+                    {typeof navigator !== "undefined" && /Windows/i.test(navigator.userAgent)
+                      ? "%LOCALAPPDATA%\\AXION\\remote-token.txt"
+                      : "~/.local/share/AXION/remote-token.txt"}
+                  </span>.
                 </p>
               </section>
 

@@ -31,7 +31,7 @@ const NOTICES = [
   { name: "Tauri", license: "Apache-2.0 / MIT", note: "Desktop shell runtime" },
   { name: "React", license: "MIT", note: "Interface library" },
   { name: "Lucide", license: "ISC", note: "Interface icons" },
-  { name: "KeylessAgent", license: "MIT", note: "AI coding engine (engine/KeylessAgent/LICENSE.txt)" },
+  { name: "KeylessAgent", license: "MIT", note: "AI coding engine (engine/KeylessAgent/LICENSE)" },
   { name: "Grok Build Desktop", license: "Apache-2.0", note: "Upstream desktop foundation and diff/highlight utilities" },
   { name: "highlight.js", license: "BSD-3-Clause", note: "Syntax highlighting" },
   { name: "markdown-to-jsx", license: "MIT", note: "Safe markdown rendering" },
@@ -168,6 +168,7 @@ export function AboutPage({ host, onOpenDoctor, onOpenSettings, pushToast }: Abo
           <p className="field-hint">
             AXION · Apache-2.0 · KeylessAgent Core · MIT · <code>NOTICE</code> / <code>THIRD_PARTY_NOTICES.md</code>
           </p>
+          <p className="field-hint">{t("about.copyright")}</p>
           <details className="about-notices-details">
             <summary>{lang === "fa" ? "نمایش مجوز مؤلفه‌ها" : "Show component licenses"}</summary>
             <div className="notice-table-wrap">

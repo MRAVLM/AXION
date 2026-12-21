@@ -145,7 +145,9 @@ internal sealed class EnvironmentProbe : IEnvironmentTools
     public async Task<Outcome<(string Block, string Summary, IReadOnlyDictionary<string, ToolStatus> Tools)>> ProbeAsync(
         string workspaceRoot, CancellationToken cancellationToken = default)
     {
-        var osTask = RunAsync("cmd", "/c ver", workspaceRoot, cancellationToken);
+        var osTask = OperatingSystem.IsWindows()
+            ? RunAsync("cmd", "/c ver", workspaceRoot, cancellationToken)
+            : RunAsync("uname", "-srm", workspaceRoot, cancellationToken);
         var gitTask = RunAsync("git", "--version", workspaceRoot, cancellationToken);
         var dotnetTask = RunAsync("dotnet", "--version", workspaceRoot, cancellationToken);
         var nodeTask = RunAsync("node", "-v", workspaceRoot, cancellationToken);
@@ -153,7 +155,9 @@ internal sealed class EnvironmentProbe : IEnvironmentTools
         var pythonTask = RunAsync("python", "--version", workspaceRoot, cancellationToken);
         var pyTask = RunAsync("py", "-3 --version", workspaceRoot, cancellationToken);
         var python3Task = RunAsync("python3", "--version", workspaceRoot, cancellationToken);
-        var wherePythonTask = RunAsync("cmd", "/c where python", workspaceRoot, cancellationToken);
+        var wherePythonTask = OperatingSystem.IsWindows()
+            ? RunAsync("cmd", "/c where python", workspaceRoot, cancellationToken)
+            : RunAsync("sh", "-c \"command -v python || command -v python3\"", workspaceRoot, cancellationToken);
 
         string?[] results;
         try
@@ -237,7 +241,7 @@ internal sealed class EnvironmentProbe : IEnvironmentTools
         return string.Join("\n",
             "[ENVIRONMENT]",
             $"OS: {FirstLine(os)}",
-            "Shell: cmd.exe",
+            $"Shell: {(OperatingSystem.IsWindows() ? "cmd.exe" : "/bin/sh")}",
             Line("git"),
             Line("dotnet"),
             Line("node"),
@@ -290,7 +294,9 @@ internal sealed class EnvironmentProbe : IEnvironmentTools
         var pythonV = await RunAsync("python", "--version", workspaceRoot, cancellationToken);
         var pyV = await RunAsync("py", "-3 --version", workspaceRoot, cancellationToken);
         var python3V = await RunAsync("python3", "--version", workspaceRoot, cancellationToken);
-        var wherePython = await RunAsync("cmd", "/c where python", workspaceRoot, cancellationToken);
+        var wherePython = OperatingSystem.IsWindows()
+            ? await RunAsync("cmd", "/c where python", workspaceRoot, cancellationToken)
+            : await RunAsync("sh", "-c \"command -v python || command -v python3\"", workspaceRoot, cancellationToken);
         var states = BuildToolStates(null, null, null, null, pythonV, pyV, python3V, wherePython);
 
         return tool switch

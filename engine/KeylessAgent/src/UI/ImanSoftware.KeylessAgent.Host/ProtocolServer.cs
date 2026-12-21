@@ -685,14 +685,47 @@ public sealed class ProtocolServer : IAsyncDisposable
         }
 
         var candidates = new List<string>();
-        var programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
-        var programFilesX86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
-        var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        if (!string.IsNullOrEmpty(programFiles)) candidates.Add(Path.Combine(programFiles, "Google", "Chrome", "Application", "chrome.exe"));
-        if (!string.IsNullOrEmpty(programFilesX86)) candidates.Add(Path.Combine(programFilesX86, "Google", "Chrome", "Application", "chrome.exe"));
-        if (!string.IsNullOrEmpty(local)) candidates.Add(Path.Combine(local, "Google", "Chrome", "Application", "chrome.exe"));
-        if (OperatingSystem.IsMacOS()) candidates.Add("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome");
-        if (OperatingSystem.IsLinux()) candidates.Add("/usr/bin/google-chrome");
+        if (OperatingSystem.IsWindows())
+        {
+            var programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+            var programFilesX86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
+            var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            if (!string.IsNullOrEmpty(programFiles)) candidates.Add(Path.Combine(programFiles, "Google", "Chrome", "Application", "chrome.exe"));
+            if (!string.IsNullOrEmpty(programFilesX86)) candidates.Add(Path.Combine(programFilesX86, "Google", "Chrome", "Application", "chrome.exe"));
+            if (!string.IsNullOrEmpty(local)) candidates.Add(Path.Combine(local, "Google", "Chrome", "Application", "chrome.exe"));
+        }
+        else if (OperatingSystem.IsMacOS())
+        {
+            candidates.Add("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome");
+            candidates.Add("/Applications/Chromium.app/Contents/MacOS/Chromium");
+            candidates.Add("/Applications/Google Chrome Canary.app/Contents/MacOS/Google Chrome Canary");
+        }
+        else
+        {
+            candidates.Add("/usr/bin/google-chrome");
+            candidates.Add("/usr/bin/google-chrome-stable");
+            candidates.Add("/usr/bin/chromium");
+            candidates.Add("/usr/bin/chromium-browser");
+            candidates.Add("/snap/bin/chromium");
+            candidates.Add("/opt/google/chrome/chrome");
+        }
+
+        if (!OperatingSystem.IsWindows())
+        {
+            var pathVariable = Environment.GetEnvironmentVariable("PATH");
+            if (!string.IsNullOrWhiteSpace(pathVariable))
+            {
+                foreach (var directory in pathVariable.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+                {
+                    foreach (var name in new[] { "google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "chrome" })
+                    {
+                        try { candidates.Add(Path.Combine(directory.Trim(), name)); }
+                        catch { /* malformed PATH entry */ }
+                    }
+                }
+            }
+        }
+
         return candidates.FirstOrDefault(File.Exists);
     }
 
@@ -819,7 +852,7 @@ public sealed class ProtocolServer : IAsyncDisposable
                 var profileDir = ResolveProfileDir(config.Browser);
                 var chromePath = DetectChromePath(config.Browser.ChromePath);
                 Add("browser", "Chrome / dedicated profile", state.Active ? "passed" : "warning", state.Active ? $"Dedicated Chrome is running on port {config.Browser.ChromeDebugPort} ({state.ProcessCount} process(es))." : state.DebugPortOpen ? $"Port {config.Browser.ChromeDebugPort} is open but is not the KeylessAgent Chrome profile." : "The dedicated Chrome is not running. Launch it from the Browser page.");
-                Add("chrome-binary", "Chrome executable", chromePath is not null ? "passed" : "warning", chromePath ?? "chrome.exe was not found in the configured path or the default install locations.");
+                Add("chrome-binary", "Chrome executable", chromePath is not null ? "passed" : "warning", chromePath ?? "Chrome was not found in the configured path or the default install locations.");
                 Add("profile", "Browser profile folder", Directory.Exists(profileDir) ? "passed" : "warning", Directory.Exists(profileDir) ? profileDir : $"Not created yet: {profileDir}. Launching Chrome once creates it.");
             }
             catch (Exception ex) { Add("browser", "Browser", "warning", $"{ex.GetType().Name}: {ex.Message}"); }

@@ -42,6 +42,6 @@
     },
     "shortDescription": "Premium AI Coding Desktop Environment",
     "longDescription": "AXION is a desktop coding environment for KeylessAgent. It reviews changes, asks for approval, and keeps execution inside the workspace.",
-    "copyright": "Copyright © 2026 AXION contributors. Includes KeylessAgent (MIT) and Grok Build Desktop (Apache-2.0) components."
+    "copyright": "Copyright © 2026 Amir Ali Marjani (MRAVLM). Includes KeylessAgent (MIT) and Grok Build Desktop (Apache-2.0) components."
   }
 }
