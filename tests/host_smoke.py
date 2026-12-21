@@ -211,7 +211,15 @@ def main() -> int:
         expect("error" not in response and remote.get("enabled") is True, "remote.status starts the authenticated LAN server")
         expect(isinstance(remote.get("token"), str) and len(remote["token"]) >= 32, "remote server exposes a persisted token")
         expect(isinstance(remote.get("lanUrls"), list), "remote status lists LAN addresses")
-        expect(remote.get("workspace") == str(workspace), "remote server tracks the active workspace")
+        remote_workspace = remote.get("workspace")
+        try:
+            same_workspace = isinstance(remote_workspace, str) and os.path.samefile(remote_workspace, workspace)
+        except OSError:
+            same_workspace = False
+        expect(
+            same_workspace,
+            f"remote server tracks the active workspace (got {remote_workspace!r}, expected {str(workspace)!r})",
+        )
         try:
             with urllib.request.urlopen(f"http://127.0.0.1:{remote_port}/api/health", timeout=5) as health:
                 health_body = json.loads(health.read().decode("utf-8"))
