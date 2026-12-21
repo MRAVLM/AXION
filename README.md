@@ -26,14 +26,15 @@ derived from it (`axion-logo.webp`, `axion-mark.webp`, `axion-app-icon.png`).
 ## Install AXION
 
 Every tagged release (`v*`) publishes **one GitHub Release** containing the Windows,
-macOS and Linux packages together. Download the file that matches your computer from the
-[latest release](https://github.com/MRAVLM/AXION/releases).
+macOS, Linux and Android packages together. Download the file that matches your computer
+or phone from the [latest release](https://github.com/MRAVLM/AXION/releases).
 
 | Platform | Architecture | Release assets | Notes |
 | --- | --- | --- | --- |
 | Windows 11 / 10 | x64 | `AXION_1.0.0_x64-setup.exe` (NSIS installer) or `AXION_1.0.0_x64_en-US.msi` (MSI) | WebView2 is preinstalled on Windows 11 |
 | macOS | Apple Silicon (arm64) | `AXION_1.0.0_aarch64.dmg` or `AXION-macos-arm64.app.zip` | Intel Macs are not packaged yet |
 | Linux | x64 | `AXION_1.0.0_amd64.AppImage` (portable) or `AXION_1.0.0_amd64.deb` (Debian/Ubuntu) | Needs WebKitGTK 4.1 (Ubuntu 22.04+, Debian 12+) |
+| Android | arm64 / x64 phones and tablets | `AXION-1.0.0-android.apk` (mobile companion app) | Android 7.0+; connects to AXION on your computer over the same Wi-Fi |
 
 > Release builds are **unsigned** in 1.0.0 (no code-signing certificate is configured yet).
 > Windows SmartScreen and macOS Gatekeeper therefore show a warning on first launch; the
@@ -101,6 +102,25 @@ sudo apt install libwebkit2gtk-4.1-0 libgtk-3-0 libayatana-appindicator3-1 librs
 
 On Linux/macOS, Chromium can be used instead of Google Chrome; AXION auto-detects common
 Chrome/Chromium paths, or you can set the path explicitly in **Settings → Browser**.
+
+### Android (mobile app)
+
+The Android app is the AXION Remote companion app. It bundles the same mobile web app as
+the PWA, wrapped in a native WebView, and controls AXION on your computer over the same
+Wi-Fi.
+
+1. Download `AXION-1.0.0-android.apk` from the release.
+2. On your phone, allow **Install unknown apps** for the browser or file manager, then
+   open the APK and tap **Install**. Android may warn that the app is from an unknown
+   source or built for testing because 1.0.0 is signed with a local key.
+3. Start AXION on the computer, open a workspace, then open the **Remote** page.
+4. Open the **AXION** app on the phone. On the connect screen, enter the **AXION address**
+   (for example `http://192.168.1.20:17890`) and paste the **remote token** from the
+   desktop Remote page, then tap **Connect**. Both devices must be on the same Wi-Fi.
+
+The APK is signed with the standard local debug key in 1.0.0, so it installs directly on
+any Android 7.0+ phone or emulator. A release keystore and Play Store listing are not set
+up yet.
 
 ---
 
@@ -220,6 +240,7 @@ Notes:
 | `desktop/` | Tauri 2 + React 19 + TypeScript desktop shell, design system, tests |
 | `engine/KeylessAgent/` | Upstream KeylessAgent .NET 10 engine, including `AxionHost` |
 | `remote/` | Zero-build mobile web app (PWA) served by the host for phone control on the same Wi-Fi |
+| `mobile/android/` | Android WebView shell that packages the `remote/` PWA into the release APK |
 | `docs/` | Architecture, design system, integration protocol, security, development, release notes |
 | `scripts/` | Helper scripts (local .NET SDK download, host publish, brand asset optimization) |
 | `.github/workflows/` | CI + Windows/macOS/Linux installers + single GitHub Release job, and GitHub Pages demo |

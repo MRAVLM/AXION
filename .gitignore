@@ -23,6 +23,15 @@ desktop/src-tauri/resources/remote/
 **/bin/
 **/obj/
 
+# Android mobile app build output and generated web assets
+mobile/android/.gradle/
+mobile/android/build/
+mobile/android/app/build/
+mobile/android/app/src/main/assets/www/
+mobile/android/local.properties
+*.apk
+*.keystore
+
 # Python
 __pycache__/
 *.pyc

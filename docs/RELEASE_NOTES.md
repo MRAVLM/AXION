@@ -7,8 +7,8 @@ that pairs a Tauri 2 + React 19 glass shell with the real KeylessAgent Core .NET
 Every agent turn runs in a workspace you choose, asks for approval before guarded
 operations, shows execution receipts, and keeps a backup so the latest change can be undone.
 
-This first tagged release ships **Windows, macOS and Linux packages together in one GitHub
-Release**.
+This first tagged release ships **Windows, macOS, Linux and Android packages together in
+one GitHub Release**.
 
 ## Downloads
 
@@ -19,6 +19,7 @@ Pick the file for your computer. All assets below are attached to this release.
 | Windows 10 / 11 | x64 | `AXION_1.0.0_x64-setup.exe` (NSIS) or `AXION_1.0.0_x64_en-US.msi` (MSI) | WebView2 is preinstalled on Windows 11 |
 | macOS | Apple Silicon (arm64) | `AXION_1.0.0_aarch64.dmg` or `AXION-macos-arm64.app.zip` | Intel Macs are not packaged yet |
 | Linux | x64 | `AXION_1.0.0_amd64.AppImage` (portable) or `AXION_1.0.0_amd64.deb` (Debian/Ubuntu) | Needs WebKitGTK 4.1 (Ubuntu 22.04+, Debian 12+) |
+| Android | arm64 / x64 phones and tablets | `AXION-1.0.0-android.apk` (mobile companion app) | Android 7.0+; connects to AXION on your computer over the same Wi-Fi |
 
 > **Unsigned builds:** no code-signing certificate is configured for 1.0.0. Windows
 > SmartScreen and macOS Gatekeeper will show a warning on first launch. The steps below
@@ -48,8 +49,12 @@ Pick the file for your computer. All assets below are attached to this release.
   Vazirmatn), reduced motion and performance mode.
 - **Cross-platform engine** — Chrome/Chromium lookup, browser process inspection, shell
   and environment probing now work on Linux and macOS as well as Windows.
-- **One release job** — GitHub Actions tests and builds all three platforms on every run;
-  a `v*` tag publishes every installer together in this single release.
+- **Android companion app** — `AXION-1.0.0-android.apk` wraps the AXION Remote mobile web
+  app in a native WebView. Enter the desktop address and remote token once to send
+  commands, answer approvals and review changes from a phone on the same Wi-Fi.
+- **One release job** — GitHub Actions tests and builds all platforms on every run;
+  a `v*` tag publishes every installer and the Android APK together in this single
+  release.
 
 ## Install
 
@@ -115,6 +120,17 @@ sudo apt install libwebkit2gtk-4.1-0 libgtk-3-0 libayatana-appindicator3-1 librs
 
 On Linux and macOS, Chromium can be used instead of Google Chrome. AXION auto-detects
 common Chrome/Chromium paths, or you can set the path explicitly in **Settings → Browser**.
+
+### Android (mobile app)
+
+1. Download `AXION-1.0.0-android.apk`.
+2. Allow **Install unknown apps** for your browser or file manager, open the APK and tap
+   **Install**. Android may warn about an unknown source because the APK is signed with a
+   local key.
+3. Start AXION on the computer, open a workspace and open the **Remote** page.
+4. Open the **AXION** app on the phone, enter the **AXION address** shown on the desktop
+   (for example `http://192.168.1.20:17890`) and paste the **remote token**, then tap
+   **Connect**. Both devices must be on the same Wi-Fi.
 
 ## First run: connect DeepSeek (no API keys)
 

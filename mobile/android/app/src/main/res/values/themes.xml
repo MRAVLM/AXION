@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="axion_background">#080C17</color>
+    <style name="AppTheme" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/axion_background</item>
+        <item name="android:statusBarColor">@color/axion_background</item>
+        <item name="android:navigationBarColor">@color/axion_background</item>
+    </style>
+</resources>

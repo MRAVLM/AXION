@@ -1,8 +1,9 @@
 # AXION Development Guide
 
 Target platforms: **Windows 11 x64** (primary, tested locally), **macOS Apple Silicon**
-(`aarch64-apple-darwin`), and **Linux x64** (`linux-x64`). All three are built and packaged
-by GitHub Actions CI. Linux produces AppImage and `.deb` packages.
+(`aarch64-apple-darwin`), **Linux x64** (`linux-x64`), and the **Android APK**
+(`mobile/android/`). All are built and packaged by GitHub Actions CI. Linux produces
+AppImage and `.deb` packages; Android produces `AXION-1.0.0-android.apk`.
 
 ## Prerequisites
 
@@ -139,7 +140,7 @@ default host path per platform (`win-x64/AxionHost.exe`, `osx-arm64/AxionHost`,
 
 Installers are built by GitHub Actions on every push and pull request:
 
-- `.github/workflows/ci.yml` has four jobs:
+- `.github/workflows/ci.yml` has five jobs:
   - `windows` on `windows-latest` (MSVC + Windows SDK + WebView2): frontend `npm ci`,
     `tsc --noEmit`, `vitest run`, `npm run build`; .NET Host tests;
     `scripts/build-engine.ps1`; `tests/host_smoke.py`; `cargo test`; then
@@ -149,19 +150,26 @@ Installers are built by GitHub Actions on every push and pull request:
     Tauri resources with executable bits; `npm run tauri build -- --target
     aarch64-apple-darwin --bundles app,dmg`; zips the `.app` with `ditto` and collects the
     `.dmg`; uploads `axion-macos-arm64-installer`.
-  - `linux` on `ubuntu-latest`: installs Tauri system dependencies (`libwebkit2gtk-4.1-dev`,
+  - `linux` on `ubuntu-22.04` (24.04's libraries break linuxdeploy): installs Tauri system
+    dependencies (`libwebkit2gtk-4.1-dev`,
     `libgtk-3-dev`, `libayatana-appindicator3-dev`, `librsvg2-dev`, `patchelf`,
     `libxdo-dev`, `libssl-dev`, `build-essential`, `curl`, `wget`, `file`, and
     `libfuse2t64`/`libfuse2` when available); frontend checks; .NET Host tests;
     `dotnet publish -r linux-x64 --self-contained true` into `engine-dist/linux-x64` plus
     `remote/` copies with executable bits; host protocol smoke test; `cargo test`;
-    `npm run tauri build -- --bundles appimage,deb` (with `APPIMAGE_EXTRACT_AND_RUN=1`);
+    `npm run tauri build -- --bundles appimage,deb` (with `APPIMAGE_EXTRACT_AND_RUN=1` and
+    `NO_STRIP=true`, because linuxdeploy's old strip fails on modern `.relr.dyn` sections);
     uploads `axion-linux-x64-installer` containing the `.AppImage` and `.deb`.
-  - `release` (tag pushes `v*` only, after all three platform jobs succeed): downloads all
+  - `android` on `ubuntu-latest`: Java 17, Android SDK platform 35 + build-tools 35.0.0,
+    Gradle 8.9; runs `gradle assembleRelease` in `mobile/android` (the Gradle task copies
+    `remote/` into the APK assets); uploads `AXION-1.0.0-android.apk` as
+    `axion-android-apk`.
+  - `release` (tag pushes `v*` only, after all platform jobs succeed): downloads all
     workflow artifacts with `actions/download-artifact@v4` (`merge-multiple: true`) and
     publishes them together in **one GitHub Release** using
     `softprops/action-gh-release@v2` with `body_path: docs/RELEASE_NOTES.md`. Assets:
-    Windows NSIS `.exe` + MSI `.msi`, macOS `.dmg` + `.app.zip`, Linux `.AppImage` + `.deb`.
+    Windows NSIS `.exe` + MSI `.msi`, macOS `.dmg` + `.app.zip`, Linux `.AppImage` + `.deb`,
+    Android `.apk`.
 - Non-tag pushes upload the platform installers as workflow artifacts only. There is no
   silent auto-updater in 1.0.0.
 - `.github/workflows/pages.yml` builds the online demo with `VITE_AXION_DEMO=1` and
