@@ -35,6 +35,7 @@ jobs:
           npx tsc --noEmit
           npm run build -- --base=./
           cp dist/index.html dist/404.html
+          cp -r ../remote dist/remote
           touch dist/.nojekyll
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3

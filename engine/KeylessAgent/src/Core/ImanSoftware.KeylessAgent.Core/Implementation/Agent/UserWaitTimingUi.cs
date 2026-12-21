@@ -1,4 +1,5 @@
 using ImanSoftware.KeylessAgent.Abstractions.Models.Agent;
+using ImanSoftware.KeylessAgent.Abstractions.Models.Execution;
 using ImanSoftware.KeylessAgent.Abstractions.Services;
 using ImanSoftware.KeylessAgent.Core.Implementation.Workspace;
 
@@ -7,9 +8,10 @@ namespace ImanSoftware.KeylessAgent.Core.Implementation.Agent;
 /// <summary>
 /// Wrings the user-interaction time out of the other phases: every approval prompt, menu
 /// and @@ask question is wrapped in a "user-wait" timing entry, so the summary can show
-/// the turn with and without time spent waiting for the user. Everything else delegates.
+/// the turn with and without time spent waiting for the user. Everything else delegates,
+/// including the optional command-result observation so hosts keep receiving command output.
 /// </summary>
-internal sealed class UserWaitTimingUi : IAgentUserInterface
+internal sealed class UserWaitTimingUi : IAgentUserInterface, ICommandResultObserver
 {
     private readonly IAgentUserInterface _inner;
     private readonly ITimingRecorder _timings;
@@ -36,6 +38,12 @@ internal sealed class UserWaitTimingUi : IAgentUserInterface
     public IDisposable BeginWait(string message) => _inner.BeginWait(message);
 
     public void ShowDiff(FileChange change) => _inner.ShowDiff(change);
+
+    public void ShowCommandResult(CommandExecutionResult result)
+    {
+        if (_inner is ICommandResultObserver observer)
+            observer.ShowCommandResult(result);
+    }
 
     private async Task<T> TimedAsync<T>(Func<Task<T>> call)
     {

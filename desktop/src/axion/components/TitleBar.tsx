@@ -102,17 +102,19 @@ export function TitleBar({
         {!zenMode && canToggleInspector && (
           <IconButton icon={PanelRight} label={t("shell.inspector")} onClick={onToggleInspector} active={inspectorVisible} />
         )}
-        <div className="window-controls">
-          <button type="button" className="window-btn" aria-label="Minimize window" title="Minimize" onClick={() => void windowAction("minimize")}>
-            <Minus size={14} aria-hidden />
-          </button>
-          <button type="button" className="window-btn" aria-label="Maximize or restore window" title="Maximize" onClick={() => void windowAction("toggleMaximize")}>
-            <Maximize2 size={12} aria-hidden />
-          </button>
-          <button type="button" className="window-btn close" aria-label="Close window" title="Close" onClick={() => void windowAction("close")}>
-            <X size={15} aria-hidden />
-          </button>
-        </div>
+        {isTauriRuntime && !isDemo() && (
+          <div className="window-controls">
+            <button type="button" className="window-btn" aria-label="Minimize window" title="Minimize" onClick={() => void windowAction("minimize")}>
+              <Minus size={14} aria-hidden />
+            </button>
+            <button type="button" className="window-btn" aria-label="Maximize or restore window" title="Maximize" onClick={() => void windowAction("toggleMaximize")}>
+              <Maximize2 size={12} aria-hidden />
+            </button>
+            <button type="button" className="window-btn close" aria-label="Close window" title="Close" onClick={() => void windowAction("close")}>
+              <X size={15} aria-hidden />
+            </button>
+          </div>
+        )}
       </div>
     </header>
   );

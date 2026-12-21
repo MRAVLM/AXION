@@ -26,7 +26,13 @@ interface ActivityRowProps {
 const ActivityRow = memo(function ActivityRow({ activity, expanded, onToggle }: ActivityRowProps) {
   const meta = STATUS_META[activity.status] ?? STATUS_META.pending;
   const Icon = meta.icon;
-  const detail = activity.expandable ?? activity.detail;
+  const isTerminal = activity.type === "CommandCompleted" && activity.commandKind === "RunCommand";
+  const terminalOutput = activity.output ?? "";
+  const detail = isTerminal
+    ? terminalOutput.trim().length > 0
+      ? terminalOutput
+      : activity.detail || "(no output)"
+    : activity.expandable ?? activity.detail;
   const expandable = Boolean(detail && detail.trim().length > 0);
   return (
     <li className={`activity-row activity-${activity.status}`} data-type={activity.type}>
@@ -48,15 +54,21 @@ const ActivityRow = memo(function ActivityRow({ activity, expanded, onToggle }: 
             <span>{activity.description}</span>
           </button>
           <div className="activity-meta">
+            {isTerminal && typeof activity.exitCode === "number" && (
+              <Badge tone={activity.exitCode === 0 ? "success" : "error"}>exit {activity.exitCode}</Badge>
+            )}
             <Badge tone={meta.tone}>{meta.label}</Badge>
             <time dateTime={activity.createdAt} title={new Date(activity.createdAt).toLocaleString()}>{timeOf(activity.createdAt)}</time>
           </div>
         </div>
         <div className="activity-sub">
           <span className="activity-type">{activity.type}</span>
-          {detail && !expanded && <span className="activity-preview">{detail}</span>}
+          {activity.detail && !expanded && <span className="activity-preview">{activity.detail}</span>}
         </div>
-        {expandable && expanded && (
+        {isTerminal && terminalOutput && (
+          <pre className={`activity-terminal${expanded ? " expanded" : ""}`}>{terminalOutput}</pre>
+        )}
+        {!isTerminal && expandable && expanded && (
           <pre className="activity-detail">{detail}</pre>
         )}
       </div>

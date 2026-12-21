@@ -43,9 +43,21 @@ public class ChromeWindowMoverTests
     {
         var session = SessionReturningBounds(1840, 1000, 516, 95);
 
-        var matches = await ChromeWindowMover.ReadBackMatchesAsync(session, 42, (1840, 1000, 80, 80));
+        var matches = await ChromeWindowMover.ReadBackMatchesAsync(session, 42, (1840, 1000, null, null));
 
         matches.Should().BeTrue();
+    }
+
+    [Fact]
+    public void ReadBack_PositionOnly_TargetDoesNotSendWidthOrHeight()
+    {
+        var payload = ChromeWindowMover.BuildBoundsPayload((1840, 1000, null, null));
+
+        payload.Should().ContainKey("left").WhoseValue.Should().Be(1840);
+        payload.Should().ContainKey("top").WhoseValue.Should().Be(1000);
+        payload.Should().NotContainKey("width", "resizing to 80x80 collapses the page viewport");
+        payload.Should().NotContainKey("height", "resizing to 80x80 collapses the page viewport");
+        payload["windowState"].Should().Be("normal");
     }
 
     [Fact]

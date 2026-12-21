@@ -169,14 +169,14 @@ public sealed record BrowserOptions
     public int WaitForNetworkSeconds { get; init; } = 0;
 
     /// <summary>
-    /// Minimum artificial delay between browser actions. Default 400 ms.
+    /// Minimum artificial delay between browser actions. Default 200 ms.
     /// </summary>
-    public int MinDelayMs { get; init; } = 400;
+    public int MinDelayMs { get; init; } = 200;
 
     /// <summary>
-    /// Maximum artificial delay between browser actions. Default 1500 ms.
+    /// Maximum artificial delay between browser actions. Default 700 ms.
     /// </summary>
-    public int MaxDelayMs { get; init; } = 1500;
+    public int MaxDelayMs { get; init; } = 700;
 
     /// <summary>
     /// Rate limit for messages sent to the chat. Default 6 per minute.
@@ -189,12 +189,12 @@ public sealed record BrowserOptions
 /// against the provider's anti-abuse captcha when the model replies quickly and
 /// the agent fires several batches inside one turn. The jitter (MinDelayMs /
 /// MaxDelayMs) is added on top of this floor, so the effective gap is
-/// MinMessageSpacingSeconds + 0.4..1.5 s. Default 5 seconds.
+/// MinMessageSpacingSeconds + 0.2..0.7 s. Default 3 seconds.
 /// If the captcha still appears, raise this to 10-15, or lower
-/// MaxMessagesPerMinute (which caps the burst: 6 in 60 s with a 5 s floor
-/// means a burst of 6 in ~30 s is still allowed).
+/// MaxMessagesPerMinute (which caps the burst: 6 in 60 s with a 3 s floor
+/// means a burst of 6 in ~18 s is still allowed).
 /// </summary>
-public int MinMessageSpacingSeconds { get; init; } = 5;
+public int MinMessageSpacingSeconds { get; init; } = 3;
 
     /// <summary>
     /// Debug mode: saves screenshots on errors and writes a diagnostics log. Default false.
@@ -208,8 +208,11 @@ public int MinMessageSpacingSeconds { get; init; } = 5;
 
     /// <summary>
     /// Browser window behavior. Accepted values: "Offscreen", "Minimized", "TinyCorner",
-    /// "EdgePeek", "Normal". Default "TinyCorner": a visible-but-imperceptible 80x80 window
-    /// in the bottom-right corner of the primary screen. The window's TOP-LEFT corner is
+    /// "Hidden", "EdgePeek", "Normal". Default "TinyCorner": a visible-but-imperceptible
+    /// 80x80 window in the bottom-right corner of the primary screen. "Hidden" keeps the
+    /// same visible-on-screen tiny-corner geometry (so Chrome never occlusion-throttles the
+    /// renderer) but applies WS_EX_TOOLWINDOW + WS_EX_NOACTIVATE + layered alpha 1/255, so
+    /// the window is effectively invisible and has no taskbar/Alt-Tab entry. The window's TOP-LEFT corner is
 /// placed inside the bottom-right corner of the work area, so only a tiny sliver overlaps
 /// the screen. Chrome's own minimum window size still applies (it clamps --window-size);
 /// the sliver is what matters for occlusion, not the requested --window-size. The window
@@ -271,22 +274,22 @@ public bool Enabled { get; init; } = true;
 /// <summary>
 /// Wait this many seconds after a model reply has been received AND its commands have
 /// been executed, BEFORE uploading the next results batch. Only applies to mid-turn
-/// sends (the first request of a turn skips it). Default 2.
+/// sends (the first request of a turn skips it). Default 1.
 /// </summary>
-public int AfterExecutionSeconds { get; init; } = 2;
+public int AfterExecutionSeconds { get; init; } = 1;
 
 /// <summary>
 /// Wait this many seconds AFTER attachments have been uploaded and registered by the
 /// chat, BEFORE the message text is pasted into the composer. Skipped when the send has
-/// no attachments. Default 2.
+/// no attachments. Default 1.
 /// </summary>
-public int AfterUploadSeconds { get; init; } = 2;
+public int AfterUploadSeconds { get; init; } = 1;
 
 /// <summary>
 /// Wait this many seconds AFTER the message text is pasted, BEFORE Send is pressed.
-/// Applies to every send. Default 2.
+/// Applies to every send. Default 1.
 /// </summary>
-public int AfterPasteSeconds { get; init; } = 2;
+public int AfterPasteSeconds { get; init; } = 1;
 
 /// <summary>
 /// Safe fallback applied when a delay field is present but INVALID (negative or above
@@ -466,7 +469,12 @@ public sealed record CommandsOptions
     /// <summary>
     /// Program names allowed to run in <c>AutoSafe</c> mode.
     /// </summary>
-    public IReadOnlyList<string> Allowlist { get; init; } = ["dotnet", "git", "npm", "node", "python"];
+    public IReadOnlyList<string> Allowlist { get; init; } =
+    [
+        "dotnet", "git", "npm", "npx", "pnpm", "yarn", "node", "tsc", "vitest", "jest",
+        "python", "py", "python3", "pip", "pip3", "pytest", "cargo", "rustc", "go",
+        "java", "javac", "gradle", "mvn", "make", "cmake", "deno", "bun",
+    ];
 
     /// <summary>
     /// Command tiers that run without confirmation in Ask mode. Default: ReadOnly and Build.

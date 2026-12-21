@@ -15,7 +15,7 @@ and one protocol between the last two:
                             │ Tauri IPC (allowlisted commands only)
 ┌───────────────────────────▼──────────────────────────────────────────┐
 │ Tauri Rust host (desktop/src-tauri)                                  │
-│  lib.rs   commands + 17-method ALLOWED_METHODS + unit tests         │
+│  lib.rs   commands + 18-method ALLOWED_METHODS + unit tests         │
 │  host.rs  HostManager: locate/spawn AxionHost, NDJSON handshake,    │
 │           request correlation, event forwarding, stderr tail,        │
 │           graceful shutdown with kill fallback                       │
@@ -25,6 +25,7 @@ and one protocol between the last two:
 │ AXION Runtime Host (AxionHost.exe, .NET 10, self-contained)          │
 │  ProtocolServer.cs   host.ready, method dispatch, UI callbacks,     │
 │                      turn lifecycle, approval/undo/config validation │
+│  RemoteServer.cs     authenticated LAN HTTP + SSE server + PWA       │
 │  HostUserInterface.cs  IUserInterface implementation over stdio      │
 │  KeylessAgent Core   IAgentLoop, tools, approvals, path sandbox,     │
 │                      protected branches, backups, undo, dry run      │
@@ -52,8 +53,8 @@ file methods.
 - `useSettings.ts` persists UI preferences (design config is fixed; theme density,
   motion, language direction, reduced motion, performance mode, inspector visibility).
 
-Pages: Agent, Activity, Projects, Changes, History, Browser, Doctor, Settings, About.
-The shell adds TitleBar, Sidebar, Inspector, StatusBar, Command Palette and modals.
+Pages: Agent, Activity, Projects, Changes, History, Browser, Remote, Doctor, Settings,
+About. The shell adds TitleBar, Sidebar, Inspector, StatusBar, Command Palette and modals.
 
 ## Host protocol
 
@@ -89,15 +90,30 @@ and `browser.close` are forwarded to Core's browser settings/window controller. 
 does not automate logins; Chrome must already be available and, for authenticated sites,
 logged in by the user.
 
+## Remote access
+
+`RemoteServer` (inside `AxionHost`) is an authenticated LAN HTTP server started lazily by
+`remote.status`. It serves the zero-build PWA in `remote/` and exposes `/api/status`,
+`/api/call`, `/api/events` (SSE) and `/api/ui` behind a persisted token; `/api/health` is
+public. Remote calls go through `ProtocolServer.InvokeRemoteAsync`, which enforces a
+narrow allowlist (`workspace.inspect`, `git.status`, `git.file`, `changes.undo_latest`,
+`config.get`, `browser.status`, `diagnostics.system`, `remote.status`, `turn.run`,
+`turn.cancel`) and injects the active workspace path. Host events and pending UI
+requests are streamed to connected phones; the first answer from desktop or phone wins.
+
 ## Packaging
 
 - `scripts/build-engine.ps1` publishes `AxionHost` (`win-x64`, self-contained) into
-  `engine-dist/win-x64` and `desktop/src-tauri/resources/engine`.
-- `desktop/src-tauri/tauri.conf.json` bundles `resources/engine/*` and uses a strict CSP.
+  `engine-dist/win-x64` and `desktop/src-tauri/resources/engine`, and copies `remote/`
+  into `engine-dist/win-x64/remote` and `desktop/src-tauri/resources/remote`.
+- `desktop/src-tauri/tauri.conf.json` maps `resources/engine` and `resources/remote` in
+  map form and uses a strict CSP.
+- `.github/workflows/ci.yml` also builds a macOS arm64 (`osx-arm64` host + Tauri app/dmg)
+  package on `macos-latest`.
 - `desktop/legacy/` keeps the original Grok Build Desktop tree for attribution/reference;
   it is not built.
 
 ## Platform status
 
-Windows 11 x64 is the only targeted and tested platform. The protocol is platform-neutral
-but macOS/Linux builds are not validated.
+Windows 11 x64 is the primary locally tested platform. macOS Apple Silicon is built and
+packaged by GitHub Actions CI; Linux is not packaged.

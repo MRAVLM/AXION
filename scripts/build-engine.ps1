@@ -44,4 +44,18 @@ foreach ($target in @($engineDist, $resources)) {
     Write-Host "Copied $files files to $target"
 }
 
+# Bundle the zero-build mobile web app next to the host and in the Tauri resources.
+$remoteSource = Join-Path $repoRoot "remote"
+$remoteTargets = @(
+    (Join-Path $engineDist "remote"),
+    (Join-Path $repoRoot "desktop\src-tauri\resources\remote")
+)
+foreach ($target in $remoteTargets) {
+    if (Test-Path $target) { Remove-Item -Recurse -Force $target }
+    New-Item -ItemType Directory -Force -Path $target | Out-Null
+    Copy-Item -Path (Join-Path $remoteSource "*") -Destination $target -Recurse -Force
+    $files = (Get-ChildItem -Path $target -Recurse -File).Count
+    Write-Host "Copied $files remote web files to $target"
+}
+
 Write-Host "AXION Runtime Host published successfully."

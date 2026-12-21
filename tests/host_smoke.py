@@ -12,12 +12,15 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
 import threading
 import time
 import queue
+import urllib.error
+import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -133,6 +136,12 @@ def main() -> int:
         print(f"FAIL: host binary not found: {exe}")
         return 1
     workspace = make_workspace()
+    remote_state = Path(tempfile.mkdtemp(prefix="axion-remote-state-"))
+    with socket.socket() as probe_socket:
+        probe_socket.bind(("127.0.0.1", 0))
+        remote_port = probe_socket.getsockname()[1]
+    os.environ["AXION_REMOTE_PORT"] = str(remote_port)
+    os.environ["AXION_REMOTE_STATE_DIR"] = str(remote_state)
     client = HostClient(exe)
     failures = 0
     try:
@@ -150,6 +159,7 @@ def main() -> int:
         expect(ready is not None, "host emits a host.ready event on startup")
         expect(ready is not None and ready["capabilities"]["realAgentLoop"] is True, "runtime reports the real KeylessAgent loop")
         expect(ready is not None and ready["capabilities"]["fakeChat"] is False, "fake chat engine is not present")
+        expect(ready is not None and ready["capabilities"].get("remote") is True, "runtime reports the remote server capability")
         expect(ready is not None and ready["protocolVersion"] == "1", "protocol version is 1")
 
         response, _ = client.request("host.ping")
@@ -196,6 +206,26 @@ def main() -> int:
         expect(doctor.get("passed", 0) >= 5 and isinstance(doctor.get("host"), dict), "doctor reports passed checks and host probe")
         expect("workspace" in check_ids, "workspace permission/write probe ran")
 
+        response, _ = client.request("remote.status", {"path": str(workspace)})
+        remote = response.get("result", {})
+        expect("error" not in response and remote.get("enabled") is True, "remote.status starts the authenticated LAN server")
+        expect(isinstance(remote.get("token"), str) and len(remote["token"]) >= 32, "remote server exposes a persisted token")
+        expect(isinstance(remote.get("lanUrls"), list), "remote status lists LAN addresses")
+        expect(remote.get("workspace") == str(workspace), "remote server tracks the active workspace")
+        try:
+            with urllib.request.urlopen(f"http://127.0.0.1:{remote_port}/api/health", timeout=5) as health:
+                health_body = json.loads(health.read().decode("utf-8"))
+            expect(health_body.get("ok") is True, "remote server answers the public health check")
+        except Exception as exc:
+            expect(False, f"remote server answers the public health check ({exc})")
+        try:
+            urllib.request.urlopen(f"http://127.0.0.1:{remote_port}/api/status", timeout=5)
+            expect(False, "remote API rejects requests without a token")
+        except urllib.error.HTTPError as exc:
+            expect(exc.code == 401, "remote API rejects requests without a token")
+        except Exception as exc:
+            expect(False, f"remote API rejects requests without a token ({exc})")
+
         response, _ = client.request("no.such.method")
         expect("error" in response and response["error"]["code"] == "AXION_UNKNOWN_METHOD", "unknown method returns AXION_UNKNOWN_METHOD")
 
@@ -217,6 +247,9 @@ def main() -> int:
     finally:
         client.close()
         shutil.rmtree(workspace, ignore_errors=True)
+        shutil.rmtree(remote_state, ignore_errors=True)
+        os.environ.pop("AXION_REMOTE_PORT", None)
+        os.environ.pop("AXION_REMOTE_STATE_DIR", None)
     print("RESULT:", "PASS" if failures == 0 else "FAIL")
     return 0 if failures == 0 else 1
 

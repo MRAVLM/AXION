@@ -46,7 +46,7 @@ so a minimized window does not slow down the page. During normal operation the w
 **never restored or focused** — no hover, no BringToFront, no activateTarget. Restore and focus
 happen ONLY when the user must act: login page detected, captcha, or an error that needs the
 user. After the login indicator disappears (or the captcha is solved) the window is minimized
-again (`Browser.MinimizeAfterLogin`, default true; `Browser.WindowMode` = Minimized/Offscreen/Normal).
+again (`Browser.MinimizeAfterLogin`, default true; `Browser.WindowMode` = TinyCorner/Hidden/Offscreen/Minimized/Normal).
 
 `keyless doctor` checks that the page works while minimized (document.visibilityState, timers,
 hover shows the action bar, Copy button clickable) and reports; on failure it advises

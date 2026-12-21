@@ -36,7 +36,14 @@ public sealed class ProtocolServer : IAsyncDisposable
         "host.ping", "host.shutdown", "workspace.inspect", "git.status", "git.file",
         "changes.undo_latest", "config.get", "config.set_approval_mode", "config.set_browser",
         "browser.status", "browser.launch", "browser.show", "browser.hide", "browser.close",
-        "diagnostics.system", "diagnostics.chat", "turn.run", "turn.cancel",
+        "diagnostics.system", "diagnostics.chat", "turn.run", "turn.cancel", "remote.status",
+    };
+
+    /// <summary>Methods the authenticated mobile/remote server may invoke.</summary>
+    private static readonly HashSet<string> RemoteMethods = new(StringComparer.Ordinal)
+    {
+        "workspace.inspect", "git.status", "git.file", "changes.undo_latest", "config.get",
+        "browser.status", "diagnostics.system", "turn.run", "turn.cancel", "remote.status",
     };
 
     private static readonly JsonSerializerOptions JsonOptions = new()
@@ -54,13 +61,23 @@ public sealed class ProtocolServer : IAsyncDisposable
     private readonly SemaphoreSlim _turnGate = new(1, 1);
     private readonly object _stateLock = new();
     private readonly ConcurrentDictionary<string, TaskCompletionSource<JsonElement>> _pendingUi = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, string> _pendingUiMethods = new(StringComparer.Ordinal);
+    private static readonly AsyncLocal<bool> _remoteInvocation = new();
     private readonly ConcurrentDictionary<Task, byte> _handlers = new();
     private readonly Dictionary<string, IAgentLoop> _loops = new(StringComparer.Ordinal);
+    private readonly SemaphoreSlim _remoteGate = new(1, 1);
     private readonly CancellationTokenSource _shutdownCts = new();
+    private RemoteServer? _remote;
     private CancellationTokenSource? _turnCts;
     private string? _turnSessionId;
     private int _nextUiId;
     private int _disposed;
+
+    /// <summary>Raised after every event envelope is written to the desktop protocol stream.</summary>
+    public event Action<string, object?>? EventEmitted;
+
+    /// <summary>Raised when the host asks the UI a question (approval, choice, input).</summary>
+    public event Action<string, string, object?>? UiRequested;
 
     /// <summary>Creates a protocol server over arbitrary streams (used by the executable and tests).</summary>
     public ProtocolServer(TextReader input, TextWriter output, Func<string, bool, IAgentLoop>? loopFactory = null)
@@ -147,7 +164,11 @@ public sealed class ProtocolServer : IAsyncDisposable
         {
             var id = IdToString(idElement);
             if (id is not null && _pendingUi.TryRemove(id, out var pending))
+            {
+                _pendingUiMethods.TryRemove(id, out var resolvedMethod);
                 pending.TrySetResult(root.TryGetProperty("result", out var result) ? result.Clone() : default);
+                _ = EmitUiResolvedAsync(id, resolvedMethod);
+            }
         }
     }
 
@@ -212,6 +233,7 @@ public sealed class ProtocolServer : IAsyncDisposable
             "diagnostics.chat" => await ChatDiagnosticsAsync(p, ct).ConfigureAwait(false),
             "turn.run" => await TurnRunAsync(p, ct).ConfigureAwait(false),
             "turn.cancel" => CancelTurn(p),
+            "remote.status" => await RemoteStatusAsync(p, ct).ConfigureAwait(false),
             _ => throw new RpcException("AXION_UNKNOWN_METHOD", $"Unknown method: {method}"),
         };
     }
@@ -248,6 +270,7 @@ public sealed class ProtocolServer : IAsyncDisposable
                 gitFileDiff = true,
                 browserLaunch = true,
                 browserDiagnostics = true,
+                remote = true,
                 sessionHistoryFromEngine = false,
             },
         };
@@ -587,6 +610,15 @@ public sealed class ProtocolServer : IAsyncDisposable
         }
         if (OptBool(p, "autoLaunchChrome") is { } autoLaunch) { browser["AutoLaunchChrome"] = autoLaunch; changed = true; }
         if (OptBool(p, "reuseExistingTab") is { } reuse) { browser["ReuseExistingTab"] = reuse; changed = true; }
+        if (TryOptString(p, "windowMode", out var windowMode) && windowMode is not null)
+        {
+            var normalized = windowMode.Trim();
+            string[] allowed = ["Offscreen", "Minimized", "TinyCorner", "EdgePeek", "Normal", "Hidden"];
+            var match = allowed.FirstOrDefault(value => value.Equals(normalized, StringComparison.OrdinalIgnoreCase))
+                ?? throw new RpcException("AXION_INVALID_INPUT", "WindowMode must be one of: Offscreen, Minimized, TinyCorner, EdgePeek, Normal, Hidden.");
+            browser["WindowMode"] = match;
+            changed = true;
+        }
         if (!changed) throw new RpcException("AXION_INVALID_INPUT", "No supported browser setting was supplied.");
 
         var tempPath = configPath + ".axion.tmp";
@@ -634,6 +666,7 @@ public sealed class ProtocolServer : IAsyncDisposable
             detectedChromePath = DetectChromePath(config.Browser.ChromePath),
             autoLaunchChrome = config.Browser.AutoLaunchChrome,
             reuseExistingTab = config.Browser.ReuseExistingTab,
+            windowMode = config.Browser.WindowMode,
             maxTurnsPerChat = config.Browser.MaxTurnsPerChat,
             replySource = config.Browser.ReplySource.ToString(),
             deepSeekSession = "not_verified",
@@ -874,7 +907,7 @@ public sealed class ProtocolServer : IAsyncDisposable
             }
 
             AgentTurnResult result;
-            var ui = new HostUserInterface(this, sessionId, turnCts.Token);
+            var ui = new HostUserInterface(this, sessionId, turnCts.Token, IsRemoteInvocation);
             try
             {
                 result = await loop.RunAsync(path, request, ui, dryRun, turnCts.Token, refreshEnv: false, paceOverride: pace).ConfigureAwait(false);
@@ -979,6 +1012,9 @@ public sealed class ProtocolServer : IAsyncDisposable
         catch (OperationCanceledException) { }
         catch (ObjectDisposedException) { }
         catch (IOException) { }
+
+        try { EventEmitted?.Invoke(type, payload); }
+        catch { /* observers must never break the agent loop */ }
     }
 
     internal async Task<JsonElement> RequestUiAsync(string method, object parameters, CancellationToken ct, JsonElement defaultValue)
@@ -986,26 +1022,108 @@ public sealed class ProtocolServer : IAsyncDisposable
         var id = $"ui-{Interlocked.Increment(ref _nextUiId)}";
         var tcs = new TaskCompletionSource<JsonElement>(TaskCreationOptions.RunContinuationsAsynchronously);
         _pendingUi[id] = tcs;
+        _pendingUiMethods[id] = method;
         try
         {
             var envelope = new Dictionary<string, object?> { ["id"] = id, ["method"] = method, ["params"] = parameters };
             await WriteEnvelopeAsync(envelope, ct).ConfigureAwait(false);
+            try { UiRequested?.Invoke(id, method, parameters); }
+            catch { /* observers must never break the agent loop */ }
             using var registration = ct.Register(() =>
             {
                 if (_pendingUi.TryRemove(id, out var pending))
+                {
+                    _pendingUiMethods.TryRemove(id, out _);
                     pending.TrySetCanceled(ct);
+                }
             });
             return await tcs.Task.ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
             _pendingUi.TryRemove(id, out _);
+            _pendingUiMethods.TryRemove(id, out _);
             await EmitAsync("ui.cancelled", new { id, method }, CancellationToken.None).ConfigureAwait(false);
             return defaultValue;
         }
         finally
         {
             _pendingUi.TryRemove(id, out _);
+            _pendingUiMethods.TryRemove(id, out _);
+        }
+    }
+
+    // ------------------------------------------------------------------ remote
+
+    private async Task<object?> RemoteStatusAsync(JsonElement p, CancellationToken ct)
+    {
+        var remote = _remote;
+        if (remote is null)
+        {
+            await _remoteGate.WaitAsync(ct).ConfigureAwait(false);
+            try
+            {
+                remote = _remote;
+                if (remote is null)
+                {
+                    remote = RemoteServer.CreateDefault(this);
+                    await remote.StartAsync(ct).ConfigureAwait(false);
+                    _remote = remote;
+                }
+            }
+            finally
+            {
+                _remoteGate.Release();
+            }
+        }
+
+        if (TryOptString(p, "path", out var path) && !string.IsNullOrWhiteSpace(path))
+            remote.SetWorkspace(path);
+        else if (TryOptString(p, "workspace", out var workspace) && !string.IsNullOrWhiteSpace(workspace))
+            remote.SetWorkspace(workspace);
+        return remote.GetStatus();
+    }
+
+    /// <summary>Dispatches a method for the authenticated remote server, restricted to <see cref="RemoteMethods"/>.</summary>
+    internal async Task<JsonElement> InvokeRemoteAsync(string method, JsonElement parameters, CancellationToken ct)
+    {
+        if (!RemoteMethods.Contains(method))
+            throw new RpcException("AXION_UNKNOWN_METHOD", $"Method is not available remotely: {method}");
+        var previous = _remoteInvocation.Value;
+        _remoteInvocation.Value = true;
+        try
+        {
+            var result = await DispatchAsync(method, parameters, ct).ConfigureAwait(false);
+            return result is null ? default : JsonSerializer.SerializeToElement(result, JsonOptions);
+        }
+        finally
+        {
+            _remoteInvocation.Value = previous;
+        }
+    }
+
+    internal static bool IsRemoteInvocation => _remoteInvocation.Value;
+
+    /// <summary>Completes a pending host-to-UI callback (confirm / ask / choice) with the UI's answer.</summary>
+    internal bool RespondUi(string id, JsonElement result)
+    {
+        if (!_pendingUi.TryRemove(id, out var pending))
+            return false;
+        _pendingUiMethods.TryRemove(id, out var method);
+        pending.TrySetResult(result);
+        _ = EmitUiResolvedAsync(id, method);
+        return true;
+    }
+
+    private async Task EmitUiResolvedAsync(string id, string? method)
+    {
+        try
+        {
+            await EmitAsync("ui.resolved", new { id, method = method ?? string.Empty }, CancellationToken.None).ConfigureAwait(false);
+        }
+        catch
+        {
+            // Notification is best-effort; the answer itself has already been delivered.
         }
     }
 
@@ -1141,12 +1259,20 @@ public sealed class ProtocolServer : IAsyncDisposable
         if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
         CancelActiveTurn("Host is shutting down.");
         _shutdownCts.Cancel();
+        var remote = _remote;
+        _remote = null;
+        if (remote is not null)
+        {
+            try { await remote.DisposeAsync().ConfigureAwait(false); }
+            catch { /* best-effort */ }
+        }
         foreach (var key in _pendingUi.Keys.ToArray())
         {
             if (_pendingUi.TryRemove(key, out var pending))
                 pending.TrySetCanceled();
         }
         await Task.CompletedTask.ConfigureAwait(false);
+        _remoteGate.Dispose();
         _writeGate.Dispose();
         _turnGate.Dispose();
         _shutdownCts.Dispose();

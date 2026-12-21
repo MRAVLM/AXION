@@ -41,8 +41,8 @@ public class InterActionDelaysConfigTests
             var outcome = await service.LoadAsync(root);
             outcome.IsSuccess.Should().BeTrue();
             var delays = outcome.Data.Browser.InterActionDelays;
-            delays.AfterExecutionSeconds.Should().Be(2);
-            delays.AfterUploadSeconds.Should().Be(2);
+            delays.AfterExecutionSeconds.Should().Be(1);
+            delays.AfterUploadSeconds.Should().Be(1);
             delays.AfterPasteSeconds.Should().Be(3);
         }
         finally

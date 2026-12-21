@@ -267,6 +267,17 @@ export function AgentPage({
 
   const latestResultShown = Boolean(active?.result || active?.error);
   const pendingCount = active?.previews.length ?? 0;
+  const allActivities = active?.activities ?? [];
+  const recentActivities = allActivities.slice(-6);
+  const recentActivityIds = new Set(recentActivities.map((activity) => activity.id));
+  const terminalActivities = allActivities
+    .filter((activity) => activity.type === "CommandCompleted" && activity.commandKind === "RunCommand")
+    .slice(-3)
+    .filter((activity) => !recentActivityIds.has(activity.id));
+  const terminalActivityIds = new Set(terminalActivities.map((activity) => activity.id));
+  const inlineActivities = terminalActivities.length > 0
+    ? allActivities.filter((activity) => recentActivityIds.has(activity.id) || terminalActivityIds.has(activity.id))
+    : recentActivities;
 
   return (
     <div className={cx("page agent-page", running && "is-running")}>
@@ -365,10 +376,15 @@ export function AgentPage({
                   <span className="count-pill">{active.activities.length}</span>
                 </summary>
                 <ol className="mini-activity-list">
-                  {active.activities.slice(-6).map((activity) => (
+                  {inlineActivities.map((activity) => (
                     <li key={activity.id} className={`mini-activity state-${activity.status}`}>
                       <span className="mini-dot" aria-hidden />
-                      <span className="mini-desc">{activity.description}</span>
+                      <div className="mini-body">
+                        <span className="mini-desc">{activity.description}</span>
+                        {activity.type === "CommandCompleted" && activity.commandKind === "RunCommand" && activity.output && activity.output.trim().length > 0 && (
+                          <pre className="mini-terminal">{activity.output.trim().slice(0, 600)}</pre>
+                        )}
+                      </div>
                     </li>
                   ))}
                 </ol>

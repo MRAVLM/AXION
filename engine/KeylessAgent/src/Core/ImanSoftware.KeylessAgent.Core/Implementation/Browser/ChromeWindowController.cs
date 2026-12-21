@@ -87,7 +87,7 @@ internal sealed class ChromeWindowController : IChromeWindowController
     public async Task<Outcome> ShowAsync(BrowserOptions options, int peekSeconds, CancellationToken ct = default)
     {
         // Same geometry as HideAsync: the peek's return-to-hidden lands in the tiny corner.
-        var hideBounds = BrowserEnvironment.TinyCornerBounds();
+        var hideBounds = BrowserEnvironment.TinyCornerPosition();
         var showBounds = (Left: 100, Top: 100, Width: 1280, Height: 900);
         var info = (Action<string>)(message => _log.LogInformation("{Message}", message));
         var debug = (Action<string>)(message => _log.LogDebug("{Message}", message));
@@ -111,6 +111,7 @@ internal sealed class ChromeWindowController : IChromeWindowController
             var session = await page.Context.NewCDPSessionAsync(page);
             try
             {
+                ChromeWindowMover.ClearHiddenStyleWin32(0, BrowserConnector.ResolveUserDataDir(options), options.ChromeDebugPort, debug);
                 var windowId = await ResolveWindowIdAsync(session, ct);
                 info($"CDP Show: Browser.setWindowBounds(windowId {windowId}, bounds {{left: {showBounds.Left}, top: {showBounds.Top}, width: {showBounds.Width}, height: {showBounds.Height}, windowState: normal}})");
                 cdpVerified = await ChromeWindowMover.TryMoveViaCdpAsync(session, windowId, showBounds, "Show", info, debug);
@@ -127,9 +128,11 @@ internal sealed class ChromeWindowController : IChromeWindowController
                 if (peekSeconds > 0)
                 {
                     await Task.Delay(peekSeconds * 1000, ct);
-                    info($"CDP Hide: Browser.setWindowBounds(windowId {windowId}, bounds {{left: {hideBounds.Left}, top: {hideBounds.Top}, width: {hideBounds.Width}, height: {hideBounds.Height}, windowState: normal}})");
+                    info($"CDP Hide: Browser.setWindowBounds(windowId {windowId}, bounds {{left: {hideBounds.Left}, top: {hideBounds.Top}, position-only, windowState: normal}})");
                     // The peek's return is best-effort: the SHOW already succeeded.
                     await ChromeWindowMover.TryMoveViaCdpAsync(session, windowId, hideBounds, "Hide", info, debug);
+                    if (BrowserEnvironment.IsHiddenMode(options.WindowMode))
+                        ChromeWindowMover.ApplyHiddenStyleWin32(0, BrowserConnector.ResolveUserDataDir(options), options.ChromeDebugPort, debug);
                 }
 
                 return Outcome.Successful();
@@ -156,10 +159,10 @@ internal sealed class ChromeWindowController : IChromeWindowController
     /// <inheritdoc />
     public async Task<Outcome> HideAsync(BrowserOptions options, CancellationToken ct = default)
     {
-        // The hide geometry: a tiny 80x80 square in the screen's WORK AREA bottom-right
-        // corner - NOT fully offscreen, which Chrome treats as occluded and throttles
-        // (turn-17/18). Not hidden behind the taskbar either (SPI_GETWORKAREA).
-        var hideBounds = BrowserEnvironment.TinyCornerBounds();
+        // The hide geometry: position-only move to the bottom-right work-area corner, keeping
+        // the full-size window/viewport. Never resize to 80x80 (collapses the page viewport).
+        // Not fully offscreen either, which Chrome treats as occluded and throttles (turn-17/18).
+        var hideBounds = BrowserEnvironment.TinyCornerPosition();
         var info = (Action<string>)(message => _log.LogInformation("{Message}", message));
         var debug = (Action<string>)(message => _log.LogDebug("{Message}", message));
 
@@ -181,7 +184,7 @@ internal sealed class ChromeWindowController : IChromeWindowController
             try
             {
                 var windowId = await ResolveWindowIdAsync(session, ct);
-                info($"CDP Hide: Browser.setWindowBounds(windowId {windowId}, bounds {{left: {hideBounds.Left}, top: {hideBounds.Top}, width: {hideBounds.Width}, height: {hideBounds.Height}, windowState: normal}})");
+                info($"CDP Hide: Browser.setWindowBounds(windowId {windowId}, bounds {{left: {hideBounds.Left}, top: {hideBounds.Top}, position-only, windowState: normal}})");
                 cdpVerified = await ChromeWindowMover.TryMoveViaCdpAsync(session, windowId, hideBounds, "Hide", info, debug);
             }
             finally
@@ -200,6 +203,8 @@ internal sealed class ChromeWindowController : IChromeWindowController
 
         if (!cdpVerified)
             return await RecoverViaWin32OrFailAsync(options, hideBounds, "Hide", debug);
+        if (BrowserEnvironment.IsHiddenMode(options.WindowMode))
+            ChromeWindowMover.ApplyHiddenStyleWin32(0, BrowserConnector.ResolveUserDataDir(options), options.ChromeDebugPort, debug);
         return Outcome.Successful();
     }
 
@@ -211,7 +216,7 @@ internal sealed class ChromeWindowController : IChromeWindowController
     /// move that never happened.
     /// </summary>
     private async Task<Outcome> RecoverViaWin32OrFailAsync(
-        BrowserOptions options, (int Left, int Top, int Width, int Height) bounds, string label, Action<string> debug)
+        BrowserOptions options, (int Left, int Top, int? Width, int? Height) bounds, string label, Action<string> debug)
     {
         debug($"CDP {label} was not verified; falling back to Win32.");
 if (label == "Hide")
@@ -221,12 +226,16 @@ if (label == "Hide")
 var moved = ChromeWindowMover.MoveWindowsViaWin32(
 0, BrowserConnector.ResolveUserDataDir(options), options.ChromeDebugPort,
 (bounds.Left, bounds.Top), label, debug);
+if (moved && BrowserEnvironment.IsHiddenMode(options.WindowMode))
+ChromeWindowMover.ApplyHiddenStyleWin32(0, BrowserConnector.ResolveUserDataDir(options), options.ChromeDebugPort, debug);
 return moved
 ? Outcome.Successful()
 : Outcome.Failure(new OutcomeError(
 "Chrome window could not be located or moved - it may have been closed.",
 ErrorCodes.BrowserConnectionFailed, OutcomeErrorType.Problem));
 }
+        if (label == "Show")
+            ChromeWindowMover.ClearHiddenStyleWin32(0, BrowserConnector.ResolveUserDataDir(options), options.ChromeDebugPort, debug);
         var win32Verified = ChromeWindowMover.ShowWindowsViaWin32(
             launchedProcessId: 0,
             BrowserConnector.ResolveUserDataDir(options),

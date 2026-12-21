@@ -16,7 +16,11 @@ namespace ImanSoftware.KeylessAgent.Core.Implementation.Execution;
 internal sealed class RunCommandExecutor : ICommandExecutor
 {
     private static readonly HashSet<string> KnownTools = new(StringComparer.OrdinalIgnoreCase)
-        { "git", "dotnet", "node", "npm", "python", "py", "python3" };
+    {
+        "git", "dotnet", "node", "npm", "npx", "pnpm", "yarn", "python", "py", "python3",
+        "pip", "pip3", "cargo", "rustc", "go", "java", "javac", "gradle", "mvn",
+        "make", "cmake", "tsc", "vitest", "jest", "pytest", "deno", "bun",
+    };
 
     private readonly ICommandPolicy _policy;
     private readonly ICommandRiskClassifier _riskClassifier;

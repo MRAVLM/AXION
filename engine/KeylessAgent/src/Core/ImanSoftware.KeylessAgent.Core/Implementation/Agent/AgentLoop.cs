@@ -905,6 +905,7 @@ internal sealed class AgentLoop : IAgentLoop
                     timings.Stop("execute");
                     executed.Add(result);
                     await logger.AppendResultAsync(result, cancellationToken);
+                    (ui as ICommandResultObserver)?.ShowCommandResult(result);
 
                     if (result.Kind == CommandKind.RunCommand)
                         runCommandCount++;
@@ -1224,13 +1225,19 @@ ui.ShowProgress(new AgentProgressEvent(AgentEventType.SendingResults, "Sending r
     /// unchanged. Auto-approved commands are derived in the loop as executed runcommands minus
     /// confirmed ones.
     /// </summary>
-    private sealed class CommandCountingUserInterface(IAgentUserInterface inner) : IAgentUserInterface
+    private sealed class CommandCountingUserInterface(IAgentUserInterface inner) : IAgentUserInterface, ICommandResultObserver
     {
         public int ConfirmedCommands { get; private set; }
 
         public void Say(string message) => inner.Say(message);
 
         public void ShowProgress(AgentProgressEvent progressEvent) => inner.ShowProgress(progressEvent);
+
+        public void ShowCommandResult(CommandExecutionResult result)
+        {
+            if (inner is ICommandResultObserver observer)
+                observer.ShowCommandResult(result);
+        }
 
         public Task<bool> ConfirmAsync(ConfirmRequest request)
         {

@@ -2,6 +2,8 @@ using System.Text.Json;
 using ImanSoftware.KeylessAgent.Abstractions.Models;
 using ImanSoftware.KeylessAgent.Abstractions.Models.Agent;
 using ImanSoftware.KeylessAgent.Abstractions.Models.Enums;
+using ImanSoftware.KeylessAgent.Abstractions.Models.Execution;
+using ImanSoftware.KeylessAgent.Abstractions.Services;
 
 namespace ImanSoftware.KeylessAgent.Host.Tests;
 
@@ -133,16 +135,40 @@ public sealed class ProtocolServerIntegrationTests
             var parameters = ui.GetProperty("params");
             Assert.StartsWith("ui-", uiId, StringComparison.Ordinal);
             Assert.Equal("s-confirm", parameters.GetProperty("sessionId").GetString());
+            Assert.Equal("desktop", parameters.GetProperty("origin").GetString());
             Assert.Equal("Run command", parameters.GetProperty("title").GetString());
             Assert.Equal("command.run", parameters.GetProperty("operationType").GetString());
 
             // The desktop ApprovalModal answers { approved: true } through axion_respond_ui.
             host.RespondToUi(uiId, new { approved = true });
 
-            var response = await host.ReadAsync(root => root.TryGetProperty("id", out var id) && id.GetString() == "turn-confirm");
+            // The response and the ui.resolved notification can arrive in either order.
+            JsonElement response = default;
+            JsonElement resolved = default;
+            var gotResponse = false;
+            var gotResolved = false;
+            while (!gotResponse || !gotResolved)
+            {
+                var line = await host.ReadAsync(root =>
+                    (root.TryGetProperty("id", out var id) && id.GetString() == "turn-confirm") ||
+                    (ProtocolHarness.IsEvent(root) && ProtocolHarness.EventType(root) == "ui.resolved"));
+                if (ProtocolHarness.IsEvent(line) && ProtocolHarness.EventType(line) == "ui.resolved")
+                {
+                    resolved = line;
+                    gotResolved = true;
+                }
+                else
+                {
+                    response = line;
+                    gotResponse = true;
+                }
+            }
+
             Assert.Equal("completed", response.GetProperty("result").GetProperty("status").GetString());
             Assert.Equal("approved", response.GetProperty("result").GetProperty("result").GetProperty("summary").GetString());
             Assert.True(answer);
+            Assert.Equal(uiId, ProtocolHarness.EventPayload(resolved).GetProperty("id").GetString());
+            Assert.Equal("ui.confirm", ProtocolHarness.EventPayload(resolved).GetProperty("method").GetString());
         }
         finally
         {
@@ -431,5 +457,44 @@ public sealed class ProtocolServerIntegrationTests
         {
             DeleteWorkspace(workspace);
         }
+    }
+
+    [Fact]
+    public async Task TurnRun_CommandResultObserver_EmitsCommandCompletedActivity()
+    {
+        var loop = new ScriptedAgentLoop
+        {
+            Handler = turn =>
+            {
+                var observer = Assert.IsAssignableFrom<ICommandResultObserver>(turn.Ui);
+                observer.ShowCommandResult(new CommandExecutionResult
+                {
+                    Number = 2,
+                    Kind = CommandKind.RunCommand,
+                    Target = "node -e \"console.log('TERMINAL_OUTPUT')\"",
+                    Status = CommandStatus.Ok,
+                    Output = "TERMINAL_OUTPUT\n",
+                    ExitCode = 0,
+                    DurationSeconds = 0.4,
+                });
+                return Task.FromResult(new AgentTurnResult { Summary = "done" });
+            },
+        };
+        await using var host = new ProtocolHarness((_, _) => loop);
+
+        var response = await host.RequestAsync("turn.run", new { sessionId = "s-cmd", path = Path.GetTempPath(), request = "run", pace = "Step" });
+
+        Assert.Equal("completed", response.GetProperty("result").GetProperty("status").GetString());
+        var progress = host.Events("activity.progress");
+        var completed = progress
+            .Select(ProtocolHarness.EventPayload)
+            .Last(p => p.GetProperty("activity").GetProperty("type").GetString() == "CommandCompleted");
+        Assert.Equal("s-cmd", completed.GetProperty("sessionId").GetString());
+        var activity = completed.GetProperty("activity");
+        Assert.Equal("completed", activity.GetProperty("status").GetString());
+        Assert.Equal("Command finished", activity.GetProperty("label").GetString());
+        Assert.Equal("RunCommand", activity.GetProperty("commandKind").GetString());
+        Assert.Equal("TERMINAL_OUTPUT\n", activity.GetProperty("output").GetString());
+        Assert.Equal(0, activity.GetProperty("exitCode").GetInt32());
     }
 }

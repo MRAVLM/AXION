@@ -96,9 +96,9 @@ public class RateLimiterTests
     }
 
     [Fact]
-    public void MinMessageSpacingSeconds_DefaultsTo5()
+    public void MinMessageSpacingSeconds_DefaultsTo3()
     {
-        new KeylessOptions().Browser.MinMessageSpacingSeconds.Should().Be(5);
+        new KeylessOptions().Browser.MinMessageSpacingSeconds.Should().Be(3);
     }
 
     [Fact]

@@ -24,6 +24,7 @@ export type HostMethod =
   | "browser.close"
   | "diagnostics.system"
   | "diagnostics.chat"
+  | "remote.status"
   | "turn.run"
   | "turn.cancel";
 

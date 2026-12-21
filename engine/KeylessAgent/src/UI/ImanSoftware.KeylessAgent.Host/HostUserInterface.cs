@@ -1,6 +1,7 @@
 using System.Text.Json;
 using ImanSoftware.KeylessAgent.Abstractions.Models.Agent;
 using ImanSoftware.KeylessAgent.Abstractions.Models.Enums;
+using ImanSoftware.KeylessAgent.Abstractions.Models.Execution;
 using ImanSoftware.KeylessAgent.Abstractions.Services;
 
 namespace Axion.Host;
@@ -9,18 +10,22 @@ namespace Axion.Host;
 /// Bridges Core's <see cref="IAgentUserInterface"/> to protocol events. Every notification sent
 /// to the desktop describes something Core actually reported; nothing is simulated here.
 /// </summary>
-internal sealed class HostUserInterface : IAgentUserInterface
+internal sealed class HostUserInterface : IAgentUserInterface, ICommandResultObserver
 {
     private readonly ProtocolServer _server;
     private readonly string _sessionId;
     private readonly CancellationToken _turnToken;
+    private readonly bool _isRemote;
 
-    public HostUserInterface(ProtocolServer server, string sessionId, CancellationToken turnToken)
+    public HostUserInterface(ProtocolServer server, string sessionId, CancellationToken turnToken, bool remote = false)
     {
         _server = server;
         _sessionId = sessionId;
         _turnToken = turnToken;
+        _isRemote = remote;
     }
+
+    private string Origin => _isRemote ? "remote" : "desktop";
 
     public void Say(string message)
     {
@@ -67,6 +72,63 @@ internal sealed class HostUserInterface : IAgentUserInterface
         });
     }
 
+    public void ShowCommandResult(CommandExecutionResult result)
+    {
+        if (result.Kind == CommandKind.Say) return;
+
+        var ok = result.Status == CommandStatus.Ok;
+        var kind = result.Kind.ToString();
+        var detail = result.Kind == CommandKind.RunCommand
+            ? string.Join(" · ", new[]
+                {
+                    result.ExitCode is int exit ? $"exit {exit}" : result.Status.ToString(),
+                    result.DurationSeconds is double seconds ? $"{seconds:0.0}s" : null,
+                    result.ErrorMessage,
+                }.Where(part => !string.IsNullOrWhiteSpace(part)))
+            : result.ErrorMessage ?? result.Target;
+
+        _ = _server.EmitAsync("activity.progress", new
+        {
+            sessionId = _sessionId,
+            activity = new
+            {
+                id = $"c-{Guid.NewGuid():N}",
+                type = "CommandCompleted",
+                label = LabelForCommand(result),
+                description = $"{result.Kind} {result.Target}".Trim(),
+                detail = detail ?? string.Empty,
+                status = ok ? "completed" : "failed",
+                createdAt = DateTimeOffset.UtcNow.ToString("O"),
+                commandKind = kind,
+                target = result.Target,
+                output = result.Output ?? string.Empty,
+                exitCode = result.ExitCode,
+                durationSeconds = result.DurationSeconds,
+                errorMessage = result.ErrorMessage ?? string.Empty,
+            },
+        });
+    }
+
+    private static string LabelForCommand(CommandExecutionResult result)
+    {
+        var failed = result.Status != CommandStatus.Ok;
+        return result.Kind switch
+        {
+            CommandKind.RunCommand => failed ? "Command failed" : "Command finished",
+            CommandKind.NewFile => "File created",
+            CommandKind.UpdateFile => "File updated",
+            CommandKind.EditFile => "File edited",
+            CommandKind.ReadFile => "File read",
+            CommandKind.DeleteFile => "File deleted",
+            CommandKind.MoveFile => "File moved",
+            CommandKind.Mkdir => "Folder created",
+            CommandKind.Commit => "Commit",
+            CommandKind.Ask => "User answered",
+            CommandKind.Done => "Done",
+            _ => failed ? "Command failed" : "Command finished",
+        };
+    }
+
     public void ShowDiff(FileChange change)
     {
         _ = _server.EmitAsync("file.preview", new
@@ -88,6 +150,7 @@ internal sealed class HostUserInterface : IAgentUserInterface
         var result = await _server.RequestUiAsync("ui.confirm", new
         {
             sessionId = _sessionId,
+            origin = Origin,
             title = request.Title,
             details = request.Details,
             operationType = Classify(request.Title, request.Details),
@@ -106,6 +169,7 @@ internal sealed class HostUserInterface : IAgentUserInterface
         var result = await _server.RequestUiAsync("ui.ask", new
         {
             sessionId = _sessionId,
+            origin = Origin,
             question,
         }, _turnToken, fallback).ConfigureAwait(false);
         return result.ValueKind == JsonValueKind.String ? result.GetString() ?? string.Empty : string.Empty;
@@ -118,6 +182,7 @@ internal sealed class HostUserInterface : IAgentUserInterface
         var result = await _server.RequestUiAsync("ui.choice", new
         {
             sessionId = _sessionId,
+            origin = Origin,
             title = request.Title,
             defaultId = request.DefaultId,
             options = request.Options.Select(o => new { id = o.Id, label = o.Label, description = o.Description }).ToList(),

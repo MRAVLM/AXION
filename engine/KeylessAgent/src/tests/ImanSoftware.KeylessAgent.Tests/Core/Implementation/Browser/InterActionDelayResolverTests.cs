@@ -87,9 +87,9 @@ public class InterActionDelayResolverTests
         var delays = new BrowserOptions().InterActionDelays;
 
         delays.Enabled.Should().BeTrue();
-        delays.AfterExecutionSeconds.Should().Be(2);
-        delays.AfterUploadSeconds.Should().Be(2);
-        delays.AfterPasteSeconds.Should().Be(2);
+        delays.AfterExecutionSeconds.Should().Be(1);
+        delays.AfterUploadSeconds.Should().Be(1);
+        delays.AfterPasteSeconds.Should().Be(1);
         delays.InvalidValueFallbackSeconds.Should().Be(50);
         delays.HardCeilingSeconds.Should().Be(300);
     }

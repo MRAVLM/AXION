@@ -69,6 +69,24 @@ internal sealed class ProcessRunner : IProcessRunner
         int timeoutSeconds,
         CancellationToken cancellationToken = default)
     {
+        if (OperatingSystem.IsWindows())
+        {
+            // npm, npx, pnpm, yarn and other Node shims are .cmd batch files on Windows;
+            // CreateProcess with UseShellExecute=false cannot start a bare `npm`. Route
+            // extensionless/.cmd/.bat programs through cmd.exe so PATH resolution works.
+            var extension = Path.GetExtension(fileName);
+            if (extension.Length == 0 ||
+                extension.Equals(".cmd", StringComparison.OrdinalIgnoreCase) ||
+                extension.Equals(".bat", StringComparison.OrdinalIgnoreCase))
+            {
+                var comspec = Environment.GetEnvironmentVariable("ComSpec") ?? "cmd.exe";
+                var line = (fileName.Contains(' ') ? $"\"{fileName}\"" : fileName) +
+                    (string.IsNullOrWhiteSpace(arguments) ? string.Empty : " " + arguments);
+                arguments = $"/d /s /c \"{line}\"";
+                fileName = comspec;
+            }
+        }
+
         var startInfo = new ProcessStartInfo
         {
             FileName = fileName,

@@ -232,6 +232,8 @@ internal sealed class BrowserConnector : IBrowserConnector
                 if (attach.IsSuccess)
                 {
                     VerifyLaunchedWindowBounds(processId, userDataDir, options, workArea);
+                    if (BrowserEnvironment.IsHiddenMode(options.WindowMode))
+                        ChromeWindowMover.ApplyHiddenStyleWin32(processId, userDataDir, options.ChromeDebugPort);
 
                     ui.ShowProgress(new AgentProgressEvent(
                         AgentEventType.ConnectingToBrowser,

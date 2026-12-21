@@ -51,10 +51,10 @@ Rust rejects any `axion_call` method not in `ALLOWED_METHODS` with
 
 ## Allowlisted methods
 
-Rust allowlist (17): `host.ping`, `workspace.inspect`, `git.status`, `git.file`,
+Rust allowlist (18): `host.ping`, `workspace.inspect`, `git.status`, `git.file`,
 `changes.undo_latest`, `config.get`, `config.set_approval_mode`, `config.set_browser`,
 `browser.status`, `browser.launch`, `browser.show`, `browser.hide`, `browser.close`,
-`diagnostics.system`, `diagnostics.chat`, `turn.run`, `turn.cancel`.
+`diagnostics.system`, `diagnostics.chat`, `remote.status`, `turn.run`, `turn.cancel`.
 
 The host additionally accepts `host.shutdown` for its own lifecycle; Rust calls it
 internally with a request `id`, awaits `{ok: true}`, then falls back to killing the
@@ -78,6 +78,7 @@ process if it does not exit. The webview cannot call it.
 | `browser.show` / `browser.hide` / `browser.close` | `{path}` | Controls the Core browser window |
 | `diagnostics.system` | `{path}` | Real environment checks (host, runtime, tools) |
 | `diagnostics.chat` | `{path}` | Provider/chat connectivity diagnostics |
+| `remote.status` | `{path}` | Starts/returns the LAN remote server status: enabled, port, URL, LAN URLs, token, workspace, clients |
 | `turn.run` | `{sessionId, path, request, dryRun?, pace?, verbose?}` | Turn envelope |
 | `turn.cancel` | `{sessionId}` | Cancels the active turn |
 
@@ -95,6 +96,24 @@ form `ui-N` and waits for the client's answer:
 The Rust layer forwards these as an `axion:event`; the webview resolves them through
 `axion_respond_ui(id, result)`. ApprovalModal never auto-approves: close, Escape and
 overlay click send the safe rejection.
+
+## Remote HTTP API (phone PWA)
+
+`RemoteServer` listens on port `17890` (or `AXION_REMOTE_PORT`) and serves the `remote/`
+folder. All `/api/*` routes except `/api/health` require the persisted token
+(`?token=...` or `Authorization: Bearer ...`).
+
+| Route | Purpose |
+| --- | --- |
+| `GET /api/health` | Public `{ok: true, name, version}` liveness check |
+| `GET /api/status` | Remote status: workspace, branch, pending UI, clients |
+| `POST /api/call` | `{method, params}` → `{ok: true, result}` or `{ok: false, error}`; allowlisted methods only, workspace injected |
+| `GET /api/events` | SSE stream of host events and `ui.request` prompts; replays pending prompts and pings every 15 s |
+| `POST /api/ui` | Answers a pending UI prompt: `{id, result}` (same result shape as desktop UI callbacks) |
+
+Remote allowlist: `workspace.inspect`, `git.status`, `git.file`, `changes.undo_latest`,
+`config.get`, `browser.status`, `diagnostics.system`, `remote.status`, `turn.run`,
+`turn.cancel`. Execution/shell methods are not exposed.
 
 ## Turn envelope
 

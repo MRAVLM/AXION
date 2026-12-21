@@ -18,7 +18,34 @@ internal sealed partial class CommandRiskClassifier : ICommandRiskClassifier
         ["dotnet"] = CommandRiskTier.ReadOnly,
         ["node"] = CommandRiskTier.ReadOnly,
         ["npm"] = CommandRiskTier.ReadOnly,
+        ["pnpm"] = CommandRiskTier.ReadOnly,
+        ["yarn"] = CommandRiskTier.ReadOnly,
         ["python"] = CommandRiskTier.ReadOnly,
+        ["py"] = CommandRiskTier.ReadOnly,
+        ["python3"] = CommandRiskTier.ReadOnly,
+        ["pip"] = CommandRiskTier.ReadOnly,
+        ["pip3"] = CommandRiskTier.ReadOnly,
+        ["cargo"] = CommandRiskTier.ReadOnly,
+        ["rustc"] = CommandRiskTier.ReadOnly,
+        ["go"] = CommandRiskTier.ReadOnly,
+        ["java"] = CommandRiskTier.ReadOnly,
+        ["javac"] = CommandRiskTier.ReadOnly,
+        ["gradle"] = CommandRiskTier.ReadOnly,
+        ["mvn"] = CommandRiskTier.ReadOnly,
+        ["make"] = CommandRiskTier.ReadOnly,
+        ["cmake"] = CommandRiskTier.ReadOnly,
+        ["tsc"] = CommandRiskTier.ReadOnly,
+        ["vitest"] = CommandRiskTier.ReadOnly,
+        ["jest"] = CommandRiskTier.ReadOnly,
+        ["pytest"] = CommandRiskTier.ReadOnly,
+        ["deno"] = CommandRiskTier.ReadOnly,
+        ["bun"] = CommandRiskTier.ReadOnly,
+        ["eslint"] = CommandRiskTier.ReadOnly,
+        ["prettier"] = CommandRiskTier.ReadOnly,
+        ["pwd"] = CommandRiskTier.ReadOnly,
+        ["head"] = CommandRiskTier.ReadOnly,
+        ["tail"] = CommandRiskTier.ReadOnly,
+        ["wc"] = CommandRiskTier.ReadOnly,
         ["ipconfig"] = CommandRiskTier.ReadOnly,
         ["hostname"] = CommandRiskTier.ReadOnly,
         ["whoami"] = CommandRiskTier.ReadOnly,
@@ -50,7 +77,9 @@ internal sealed partial class CommandRiskClassifier : ICommandRiskClassifier
 
     private static readonly HashSet<string> ExecutePrograms = new(StringComparer.OrdinalIgnoreCase)
     {
-        "dotnet", "npm", "node", "python", "npx",
+        "dotnet", "npm", "node", "python", "npx", "pnpm", "yarn", "py", "python3",
+        "pip", "pip3", "cargo", "rustc", "go", "java", "javac", "gradle", "mvn",
+        "make", "cmake", "tsc", "vitest", "jest", "pytest", "deno", "bun", "eslint", "prettier",
     };
 
     private static readonly string[] DenyPrograms =
@@ -128,8 +157,9 @@ internal sealed partial class CommandRiskClassifier : ICommandRiskClassifier
             return (CommandRiskTier.Risky, "redirection writes outside the agent's control");
 
         // Inline interpreters and command substitution → Risky.
-        if ((program.Equals("python", StringComparison.OrdinalIgnoreCase) && args.Any(a => a is "-c" or "--command")) ||
+        if ((program is "python" or "py" or "python3" && args.Any(a => a is "-c" or "--command")) ||
             (program.Equals("node", StringComparison.OrdinalIgnoreCase) && args.Any(a => a is "-e" or "--eval")) ||
+            (program is "deno" or "bun" && args.Any(a => a is "eval" or "-e" or "--eval")) ||
             (program is "powershell" or "pwsh" && args.Any(a =>
                 a.StartsWith("-command", StringComparison.OrdinalIgnoreCase) ||
                 a.StartsWith("-encodedcommand", StringComparison.OrdinalIgnoreCase) ||
@@ -141,8 +171,10 @@ internal sealed partial class CommandRiskClassifier : ICommandRiskClassifier
         }
 
         // Package installs and network downloads → Risky.
-        if ((program.Equals("npm", StringComparison.OrdinalIgnoreCase) && args.Any(a => a is "install" or "i" or "update")) ||
-            (program.Equals("pip", StringComparison.OrdinalIgnoreCase) && args.Any(a => a.StartsWith("install", StringComparison.OrdinalIgnoreCase))) ||
+        if ((program is "npm" or "pnpm" or "yarn" && args.Any(a => a is "install" or "i" or "add" or "update" or "upgrade")) ||
+            (program is "pip" or "pip3" && args.Any(a => a.StartsWith("install", StringComparison.OrdinalIgnoreCase))) ||
+            (program.Equals("cargo", StringComparison.OrdinalIgnoreCase) && args.Any(a => a is "install" or "add")) ||
+            (program.Equals("go", StringComparison.OrdinalIgnoreCase) && args.Any(a => a is "install" or "get")) ||
             (program.Equals("dotnet", StringComparison.OrdinalIgnoreCase) && args.Any(a => a.Equals("add", StringComparison.OrdinalIgnoreCase))) ||
             args.Any(a => a.Contains("curl", StringComparison.OrdinalIgnoreCase) || a.Contains("wget", StringComparison.OrdinalIgnoreCase)) ||
             (program is "curl" or "wget"))
@@ -198,10 +230,22 @@ internal sealed partial class CommandRiskClassifier : ICommandRiskClassifier
                     return (CommandRiskTier.Execute, "runs project code or tests");
             }
 
+            if (program.Equals("cargo", StringComparison.OrdinalIgnoreCase) && args.Count > 0)
+            {
+                var sub = args[0].Trim('"', '-');
+                if (sub is "build" or "check" or "fmt" or "clippy" or "doc")
+                    return (CommandRiskTier.Build, "workspace-scoped build tooling");
+                if (sub is "test" or "run" or "bench")
+                    return (CommandRiskTier.Execute, "runs project code or tests");
+            }
+
+            if (program.Equals("prettier", StringComparison.OrdinalIgnoreCase) && args.Any(a => a is "-w" or "--write"))
+                return (CommandRiskTier.Risky, "prettier --write modifies files");
+
             if (ExecutePrograms.Contains(program) && program != "dotnet")
             {
                 // node/npm/python: version flags, bare ls/list, and no-args are read-only.
-                if (args.Count == 0 || args.All(a => a is "-v" or "--version" || a.StartsWith("-")))
+                if (args.Count == 0 || args.All(a => a is "-v" or "--version" or "-V" || a.StartsWith("-")))
                     return (CommandRiskTier.ReadOnly, "version/info flag");
 
                 if (program.Equals("npm", StringComparison.OrdinalIgnoreCase) &&

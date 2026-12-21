@@ -16,6 +16,7 @@ const D: Record<string, Entry> = {
   "nav.changes": { en: "Changes", fa: "تغییرات" },
   "nav.history": { en: "History", fa: "تاریخچه" },
   "nav.browser": { en: "Browser", fa: "مرورگر" },
+  "nav.remote": { en: "Remote", fa: "ریموت" },
   "nav.doctor": { en: "Doctor", fa: "سلامت" },
   "nav.settings": { en: "Settings", fa: "تنظیمات" },
   "nav.about": { en: "About", fa: "درباره" },

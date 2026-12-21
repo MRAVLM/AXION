@@ -4,6 +4,8 @@ using ImanSoftware.KeylessAgent.Abstractions.Models;
 using ImanSoftware.KeylessAgent.Abstractions.Models.Agent;
 using ImanSoftware.KeylessAgent.Abstractions.Models.Chat;
 using ImanSoftware.KeylessAgent.Abstractions.Models.Configuration;
+using ImanSoftware.KeylessAgent.Abstractions.Models.Enums;
+using ImanSoftware.KeylessAgent.Abstractions.Models.Execution;
 using ImanSoftware.KeylessAgent.Abstractions.Services;
 using ImanSoftware.KeylessAgent.Core.Implementation.Agent;
 using ImanSoftware.KeylessAgent.Core.Implementation.Browser;
@@ -211,6 +213,53 @@ public class HardeningE2eTests : IDisposable
 
         result.CompletedByDone.Should().BeTrue("the tool_missing failure is a normal failed command");
         chat.Sent.Any(m => m.Text.StartsWith("[KEYLESSAGENT RESULTS]", StringComparison.Ordinal) && m.Text.Contains("Do not retry it")).Should().BeTrue("the tool-missing failure is reported to the model");
+    }
+
+    [Fact]
+    public async Task RunCommand_ReachesCommandResultObserver_WithOutputAndExitCode()
+    {
+        var chat = new FakeChatProvider("""
+            @@runcommand
+            <<<CMD
+            git --version
+            CMD>>>
+            @@end
+            @@eof
+            """);
+        var loop = CreateLoop(chat);
+        var ui = new CommandRecordingUi();
+
+        await loop.RunAsync(_root, "show the git version", ui);
+
+        var result = ui.Results.Should().ContainSingle(r => r.Kind == CommandKind.RunCommand).Subject;
+        result.Status.Should().Be(CommandStatus.Ok);
+        result.ExitCode.Should().Be(0);
+        result.Output.Should().Contain("git version");
+    }
+
+    /// <summary>UI that also observes executed command results, as the Host UI does.</summary>
+    private sealed class CommandRecordingUi : IAgentUserInterface, ICommandResultObserver
+    {
+        private readonly FakeAgentUserInterface _inner = new();
+
+        public List<CommandExecutionResult> Results { get; } = [];
+
+        public void ShowCommandResult(CommandExecutionResult result) => Results.Add(result);
+
+        public void Say(string message) => _inner.Say(message);
+
+        public void ShowProgress(AgentProgressEvent progressEvent) => _inner.ShowProgress(progressEvent);
+
+        public Task<bool> ConfirmAsync(ConfirmRequest request) => _inner.ConfirmAsync(request);
+
+        public Task<string> AskAsync(string question) => _inner.AskAsync(question);
+
+        public void ShowDiff(FileChange change) => _inner.ShowDiff(change);
+
+        public Task<ChoiceResult> ChooseAsync(ChoiceRequest request, CancellationToken cancellationToken = default)
+            => _inner.ChooseAsync(request, cancellationToken);
+
+        public IDisposable BeginWait(string message) => _inner.BeginWait(message);
     }
 
     /// <summary>A UI that cancels the turn token right after the first say reaches the user.</summary>

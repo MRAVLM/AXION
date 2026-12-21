@@ -31,6 +31,7 @@ pub const ALLOWED_METHODS: &[&str] = &[
     "browser.close",
     "diagnostics.system",
     "diagnostics.chat",
+    "remote.status",
     "turn.run",
     "turn.cancel",
 ];
@@ -130,7 +131,8 @@ mod tests {
         assert!(!ALLOWED_METHODS.contains(&"turn.run; rm -rf /"));
         assert!(ALLOWED_METHODS.contains(&"turn.run"));
         assert!(ALLOWED_METHODS.contains(&"git.file"));
-        assert_eq!(ALLOWED_METHODS.len(), 17);
+        assert!(ALLOWED_METHODS.contains(&"remote.status"));
+        assert_eq!(ALLOWED_METHODS.len(), 18);
     }
 
     #[test]

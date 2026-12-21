@@ -14,7 +14,7 @@ export type AgentStatus =
 export type AccentId = "titanium" | "violet" | "ocean" | "champagne" | "emerald" | "crimson" | "arctic";
 export type ThemeMode = "ambient" | "fixed";
 export type BackgroundId = "midnight" | "nebula" | "aurora" | "abyss" | "forest" | "ember" | "custom";
-export type PageId = "agent" | "activity" | "projects" | "changes" | "history" | "browser" | "doctor" | "settings" | "about";
+export type PageId = "agent" | "activity" | "projects" | "changes" | "history" | "browser" | "remote" | "doctor" | "settings" | "about";
 export type Pace = "Step" | "Balanced" | "Batch";
 export type ApprovalMode = "Ask" | "AutoSafe" | "Auto";
 export type ActivityStatus = "completed" | "running" | "pending" | "failed" | "requires_approval";
@@ -84,6 +84,7 @@ export interface HostCapabilities {
   gitFileDiff: boolean;
   browserLaunch: boolean;
   browserDiagnostics: boolean;
+  remote?: boolean;
   sessionHistoryFromEngine: boolean;
 }
 
@@ -265,6 +266,11 @@ export interface AgentActivity {
   detail?: string;
   createdAt: string;
   expandable?: string;
+  commandKind?: string;
+  target?: string;
+  output?: string;
+  exitCode?: number | null;
+  durationSeconds?: number | null;
 }
 
 export interface PendingChange {
@@ -369,6 +375,16 @@ export interface BrowserLaunchResult {
   checkedAt: string;
 }
 
+export interface RemoteStatus {
+  enabled: boolean;
+  port: number;
+  url: string;
+  lanUrls: string[];
+  token: string;
+  workspace: string;
+  clients: number;
+}
+
 export interface SelectorCheck {
   key: string;
   status: "Matched" | "NotFound" | "NotApplicableNow";
@@ -419,6 +435,7 @@ export interface UndoResult {
 
 export interface UiConfirmParams {
   sessionId: string;
+  origin?: string;
   title: string;
   details: string;
   operationType: string;
@@ -426,6 +443,7 @@ export interface UiConfirmParams {
 
 export interface UiAskParams {
   sessionId: string;
+  origin?: string;
   question: string;
 }
 
@@ -437,6 +455,7 @@ export interface ChoiceOption {
 
 export interface UiChoiceParams {
   sessionId: string;
+  origin?: string;
   title: string;
   defaultId: string;
   options: ChoiceOption[];
@@ -453,13 +472,14 @@ export type HostEvent =
   | { type: "host.ready"; payload: HostProbe }
   | { type: "turn.started"; payload: { sessionId: string; turnId: string; workspace: string; request: string; dryRun: boolean; pace: Pace; startedAt: string } }
   | { type: "message.assistant"; payload: { sessionId: string; message: Omit<AgentMessage, "sessionId" | "role"> & { role?: "assistant"; sessionId?: string } } }
-  | { type: "activity.progress"; payload: { sessionId: string; activity: { id: string; type: string; label?: string; description?: string; detail?: string; status: string; createdAt: string } } }
+  | { type: "activity.progress"; payload: { sessionId: string; activity: { id: string; type: string; label?: string; description?: string; detail?: string; status: string; createdAt: string; commandKind?: string; target?: string; output?: string; exitCode?: number | null; durationSeconds?: number | null; errorMessage?: string } } }
   | { type: "file.preview"; payload: { sessionId: string; change: Omit<PendingChange, "createdAt"> } }
   | { type: "wait"; payload: { sessionId: string; waiting: boolean; message: string } }
   | { type: "turn.completed"; payload: { sessionId: string; result: AgentTurnResult; finishedAt: string } }
   | { type: "turn.failed"; payload: { sessionId: string; result: AgentTurnResult | null; error: TurnError; finishedAt: string } }
   | { type: "turn.stopped"; payload: { sessionId: string; result: AgentTurnResult | null; error: TurnError; finishedAt: string } }
-  | { type: "ui.cancelled"; payload: { id?: string; method?: string; message?: string } };
+  | { type: "ui.cancelled"; payload: { id?: string; method?: string; message?: string } }
+  | { type: "ui.resolved"; payload: { id: string; method?: string } };
 
 export interface Toast {
   id: string;

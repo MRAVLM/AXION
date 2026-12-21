@@ -32,6 +32,8 @@ internal sealed class ProtocolHarness : IAsyncDisposable
 
     public Task ServerTask { get; }
 
+    public ProtocolServer Server => _server;
+
     public IReadOnlyList<JsonElement> Seen => _seen;
 
     public static bool IsEvent(JsonElement root)

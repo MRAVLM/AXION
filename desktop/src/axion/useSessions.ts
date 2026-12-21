@@ -89,7 +89,7 @@ function newSessionRecord(workspace: WorkspaceInfo, pace: Pace, dryRun: boolean)
 }
 
 function statusAfterProgress(type: string): AgentStatus {
-  if (type === "ExecutingCommand" || type === "RefreshingSnapshot") return "executing";
+  if (type === "ExecutingCommand" || type === "RefreshingSnapshot" || type === "CommandCompleted") return "executing";
   if (type === "AskingUser") return "waiting_approval";
   return "thinking";
 }
@@ -185,6 +185,7 @@ export function useSessions({ pushToast, onFinalized }: SessionsOptions): Sessio
       };
       setActiveBoth(next);
       commitHistory(next);
+      uiRequestsRef.current = [];
       setUiRequests([]);
       setWaitingMessage(null);
       finalizedRef.current?.(next);
@@ -244,6 +245,28 @@ export function useSessions({ pushToast, onFinalized }: SessionsOptions): Sessio
         }
         return;
       }
+      if (event.type === "ui.resolved") {
+        const resolvedId = event.payload.id;
+        const pending = uiRequestsRef.current;
+        if (pending.some((request) => request.id === resolvedId)) {
+          const remaining = pending.filter((request) => request.id !== resolvedId);
+          uiRequestsRef.current = remaining;
+          setUiRequests(remaining);
+        }
+        const activityId = resolvedId ? `ui-activity-${resolvedId}` : "";
+        const current = activeRef.current;
+        if (current && activityId && current.activities.some((activity) => activity.id === activityId && activity.status === "requires_approval")) {
+          updateActive((session) => ({
+            ...session,
+            status: session.status === "waiting_approval" ? "executing" : session.status,
+            updatedAt: new Date().toISOString(),
+            activities: session.activities.map((activity) =>
+              activity.id === activityId ? { ...activity, status: "completed" as ActivityStatus } : activity,
+            ),
+          }));
+        }
+        return;
+      }
 
       const sessionId = (event.payload as { sessionId?: string }).sessionId;
       const current = activeRef.current;
@@ -279,14 +302,25 @@ export function useSessions({ pushToast, onFinalized }: SessionsOptions): Sessio
             const closed = session.activities.map((activity) =>
               activity.status === "running" ? { ...activity, status: "completed" as ActivityStatus } : activity,
             );
+            const incomingStatus: ActivityStatus =
+              incoming.status === "failed" || incoming.status === "requires_approval" || incoming.status === "pending" || incoming.status === "running"
+                ? incoming.status
+                : incoming.status === "completed" || incoming.type === "TurnFinished"
+                  ? "completed"
+                  : "running";
             const activity: AgentActivity = {
               id: incoming.id,
               sessionId: session.id,
               type: incoming.type,
-              status: incoming.status === "completed" || incoming.type === "TurnFinished" ? "completed" : "running",
+              status: incomingStatus,
               description: incoming.label || incoming.description || incoming.type,
               detail: incoming.detail,
               createdAt: incoming.createdAt,
+              commandKind: incoming.commandKind,
+              target: incoming.target,
+              output: incoming.output,
+              exitCode: incoming.exitCode,
+              durationSeconds: incoming.durationSeconds,
             };
             return {
               ...session,
@@ -339,10 +373,12 @@ export function useSessions({ pushToast, onFinalized }: SessionsOptions): Sessio
 
   const handleUiRequest = useCallback(
     (request: UiRequest) => {
-      const params = request.params as { sessionId?: string };
+      const params = request.params as { sessionId?: string; origin?: string };
+      const isRemote = params.origin === "remote";
       const current = activeRef.current;
-      if (!current || params.sessionId !== current.id) {
-        // Answer unexpected callbacks with the safe default so the host can never hang silently.
+      if (!isRemote && (!current || params.sessionId !== current.id)) {
+        // Answer unexpected local callbacks with the safe default so the host can never hang silently.
+        // Remote-originated requests belong to a phone turn; show them for desktop approval instead.
         void respondUi(request.id, defaultUiResponse(request)).catch(() => undefined);
         return;
       }
@@ -350,6 +386,7 @@ export function useSessions({ pushToast, onFinalized }: SessionsOptions): Sessio
       const now = new Date().toISOString();
       uiRequestsRef.current = [...uiRequestsRef.current, request];
       setUiRequests(uiRequestsRef.current);
+      if (!current || params.sessionId !== current.id) return;
       updateActive((session) => {
         let description = "The agent needs your input.";
         let detail = "";
@@ -496,6 +533,9 @@ export function useSessions({ pushToast, onFinalized }: SessionsOptions): Sessio
       const remaining = uiRequestsRef.current.filter((entry) => entry.id !== request.id);
       uiRequestsRef.current = remaining;
       setUiRequests(remaining);
+      const requestSessionId = (request.params as { sessionId?: string }).sessionId;
+      const current = activeRef.current;
+      if (!current || !requestSessionId || current.id !== requestSessionId) return;
       updateActive((session) => ({
         ...session,
         status: session.status === "waiting_approval" ? "executing" : session.status,

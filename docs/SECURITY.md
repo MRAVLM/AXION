@@ -27,7 +27,7 @@ The AxionHost does not weaken or bypass KeylessAgent Core behaviors:
   Tauri capabilities allow only window controls, native folder dialog and external URL
   opener (restricted to `https://github.com/MRAVLM/AXION`). No shell or generic FS plugin
   is exposed.
-- **Method allowlist**: `ALLOWED_METHODS` in `src-tauri/src/lib.rs` has 17 methods.
+- **Method allowlist**: `ALLOWED_METHODS` in `src-tauri/src/lib.rs` has 18 methods.
   Unknown methods are rejected in Rust before reaching .NET; the host repeats an
   allowlist check. `host.shutdown` is internal to the Rust lifecycle and not callable
   from the webview.
@@ -48,6 +48,29 @@ The AxionHost does not weaken or bypass KeylessAgent Core behaviors:
   external opens go only through the allowlisted opener scope.
 - Approval prompts: closing, Escape, overlay click or an unavailable UI answers "no".
 - Settings and history store UI preferences/session display data only.
+
+## Remote access
+
+- The phone/LAN server is bound by `AxionHost` only when `remote.status` is requested
+  from the desktop Remote page. Every `/api/*` route except `GET /api/health` requires a
+  random token compared in constant time (query `token` or `Authorization: Bearer`);
+  the token is generated once and stored in `%LOCALAPPDATA%\AXION\remote-token.txt`
+  (overridable for tests via `AXION_REMOTE_TOKEN` / `AXION_REMOTE_STATE_DIR`).
+- The remote API uses a separate, narrower allowlist than the desktop protocol
+  (`workspace.inspect`, `git.status`, `git.file`, `changes.undo_latest`, `config.get`,
+  `browser.status`, `diagnostics.system`, `remote.status`, `turn.run`, `turn.cancel`).
+  Shell/command execution and config mutation methods are never forwarded. The workspace
+  path is injected by the host; callers cannot choose another folder.
+- Requests are size/header bounded (64 KB headers, 2 MB body), reject path traversal when
+  serving static files, and require the token for static PWA assets only via the API
+  (the PWA shell itself is public HTML/JS with no secrets).
+- Approval prompts (`ui.confirm`/`ui.ask`/`ui.choice`) are forwarded to connected
+  phones as `ui.request` events and replayed to newly connected clients. The first
+  answer from desktop or phone wins; cancel/shutdown clears pending prompts so turns
+  fail safe.
+- Anyone on the same network with the token can drive turns in the open workspace;
+  treat the token like a password and use AXION Remote only on trusted networks. The
+  GitHub Pages copy is a preview and cannot reach the local HTTP server from HTTPS.
 
 ## Credentials and privacy
 

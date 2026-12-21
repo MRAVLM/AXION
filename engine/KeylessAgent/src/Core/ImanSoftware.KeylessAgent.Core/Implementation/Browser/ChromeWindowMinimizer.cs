@@ -37,9 +37,12 @@ internal static class ChromeWindowMinimizer
 {
     internal static async Task HideAsync(
         IPage page, int launchedProcessId, string userDataDir, int debugPort,
-        ILoggerAdapter<PlaywrightChatProvider>? log, CancellationToken cancellationToken)
+        ILoggerAdapter<PlaywrightChatProvider>? log, CancellationToken cancellationToken, string? windowMode = null)
     {
-        var bounds = BrowserEnvironment.TinyCornerBounds();
+        // Position-only move: keeps the full-size window/viewport, leaving an 80x80 visible
+        // sliver in the bottom-right work-area corner (never resize to 80x80 - that collapses
+        // the page viewport and breaks DeepSeek input).
+        var bounds = BrowserEnvironment.TinyCornerPosition();
         var info = log is null ? (Action<string>?)null : message => log.LogInformation("{Message}", message);
         var debug = log is null ? (Action<string>?)null : message => log.LogDebug("{Message}", message);
 
@@ -70,7 +73,12 @@ internal static class ChromeWindowMinimizer
 
                 verified = await cdpWork;
                 if (verified)
-                    return; // CDP confirmed the window sits in the tiny corner.
+                {
+                    // CDP confirmed the window sits in the tiny corner.
+                    if (BrowserEnvironment.IsHiddenMode(windowMode))
+                        ChromeWindowMover.ApplyHiddenStyleWin32(launchedProcessId, userDataDir, debugPort, debug);
+                    return;
+                }
             }
             catch (OperationCanceledException) when (cdpCts.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
             {
@@ -99,5 +107,7 @@ internal static class ChromeWindowMinimizer
         ChromeWindowMover.MoveWindowsViaWin32(
             launchedProcessId, userDataDir, debugPort,
             (bounds.Left, bounds.Top), "Hide", debug);
+        if (BrowserEnvironment.IsHiddenMode(windowMode))
+            ChromeWindowMover.ApplyHiddenStyleWin32(launchedProcessId, userDataDir, debugPort, debug);
     }
 }

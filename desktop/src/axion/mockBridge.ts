@@ -119,6 +119,7 @@ const demoHostProbe = {
     gitFileDiff: true,
     browserLaunch: true,
     browserDiagnostics: true,
+    remote: true,
     sessionHistoryFromEngine: false,
   },
 };
@@ -289,6 +290,16 @@ export async function mockCall<T>(method: string, params: Record<string, unknown
       return demoDoctor() as unknown as T;
     case "diagnostics.chat":
       return demoChatDiagnostics() as unknown as T;
+    case "remote.status":
+      return {
+        enabled: true,
+        port: 17890,
+        url: "http://127.0.0.1:17890/",
+        lanUrls: ["http://192.168.1.20:17890/"],
+        token: "demo-token-not-real",
+        workspace: path,
+        clients: 0,
+      } as unknown as T;
     case "turn.cancel":
       demoCancelled = true;
       return { cancelled: true, sessionId: params.sessionId } as unknown as T;

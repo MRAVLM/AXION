@@ -235,63 +235,53 @@ return client;
     private static extern bool SystemParametersInfo(uint uiAction, uint uiParam, ref WorkAreaRect pvParam, uint fWinIni);
 
     /// <summary>
-    /// The hide bounds: a VISIBLE-but-imperceptible 80x80 window in the bottom-right corner
-    /// of the primary screen's WORK AREA (taskbar excluded), so the square is actually
-    /// visible and never hides behind the taskbar. The fully offscreen (-32000,-32000)
-    /// position triggers Chrome's occlusion throttling (turn-17 truncated 20 times with the
-    /// occlusion flag present); a tiny on-screen window does not. Used by every hide path
-    /// and by WindowMode TinyCorner, so show/hide and launch all agree on one geometry.
-    /// The optional argument injects a work-area size (tests); null uses the real one.
+    /// The hide geometry: the TOP-LEFT corner of an 80x80 sliver in the bottom-right of the
+    /// primary screen's WORK AREA (taskbar excluded), with NO width/height. Chrome enforces
+    /// its own minimum window size, and resizing to 80x80 collapses the page viewport to
+    /// ~500x1 (DeepSeek then shows "No task given" and never sends). Keeping the full-size
+    /// window and only moving it leaves a visible 80x80 sliver on-screen (so Chrome never
+    /// occlusion-throttles the renderer) while the page keeps its full viewport. Used by
+    /// every hide path and by WindowMode TinyCorner/Hidden, so show/hide and launch all
+    /// agree on one geometry.
     /// </summary>
-    internal static (int Left, int Top, int Width, int Height) TinyCornerBounds((int Width, int Height)? screen = null)
+    internal static (int Left, int Top, int? Width, int? Height) TinyCornerPosition((int Width, int Height)? screen = null)
     {
         var (width, height) = screen ?? PrimaryScreenSize();
-        return (width - 80, height - 80, 80, 80);
+        return (width - 80, height - 80, null, null);
     }
 
-    /// <summary>
-    /// Maps the window mode to its Chrome flags. Minimized and Offscreen place the window
-    /// fully offscreen; TinyCorner and EdgePeek keep a VISIBLE-but-tiny window in the
-    /// bottom-right corner of the WORK AREA (taskbar excluded — the square must be visible,
-    /// not behind the taskbar) — Chrome treats fully offscreen windows as occluded and
-    /// throttles the renderer regardless of the flags (turn-17/18), so a tiny on-screen
-    /// window is the reliable anti-throttling shape. "Minimized" is kept for backward
-    /// compatibility with existing keyless.json files but now means offscreen. Normal → no
-    /// flag (never forced focus). Unknown or empty modes default to offscreen.
-    /// </summary>
     /// <summary>
     /// The window bounds a WindowMode ASKS Chrome for at launch (null = Normal, never
     /// forced). Used by the post-launch verification that compares the requested
     /// position/size against the real GetWindowRect of the launched window.
     /// </summary>
-    /// <summary>
-/// The TOP-LEFT corner of the tiny corner (no size). Chrome enforces its own minimum
-/// window size, so the requested window is larger than 80x80; only the sliver that
-/// overlaps the screen's bottom-right is visible, and that sliver defeats occlusion.
-/// </summary>
-internal static (int Left, int Top, int? Width, int? Height) TinyCornerPosition((int Width, int Height)? screen = null)
-{
-var (width, height) = screen ?? PrimaryScreenSize();
-return (width - 80, height - 80, null, null);
-}
-
-internal static (int Left, int Top, int? Width, int? Height)? RequestedWindowBounds(string windowMode, (int Width, int Height)? screen = null)
+    internal static (int Left, int Top, int? Width, int? Height)? RequestedWindowBounds(string windowMode, (int Width, int Height)? screen = null)
         => windowMode.Trim().ToLowerInvariant() switch
         {
             "normal" => null,
-            "tinycorner" => TinyCornerPosition(screen),
-            "edgepeek" => screen is { } s
-                ? ((int Left, int Top, int? Width, int? Height)?)(s.Width - 10, s.Height - 10, null, null)
-                : null,
+            // Corner modes launch a full-size window at the corner (an 80x80/10x10 sliver is
+            // on-screen). The explicit --window-size overrides a tiny size remembered in the
+            // Chrome profile, so the page viewport is never collapsed.
+            "tinycorner" or "hidden" => CornerWindowBounds(screen, 80),
+            "edgepeek" => CornerWindowBounds(screen, 10),
             _ => (-32000, -32000, 1280, 900),
         };
+
+    private static (int Left, int Top, int? Width, int? Height) CornerWindowBounds((int Width, int Height)? screen, int inset)
+    {
+        var (width, height) = screen ?? PrimaryScreenSize();
+        return (width - inset, height - inset, 1280, 900);
+    }
+
+    internal static bool IsHiddenMode(string? windowMode)
+        => string.Equals(windowMode?.Trim(), "Hidden", StringComparison.OrdinalIgnoreCase);
 
     internal static string WindowModeFlag(string windowMode, int workAreaWidth, int workAreaHeight)
         => windowMode.Trim().ToLowerInvariant() switch
         {
             "normal" => "",
-            "tinycorner" => $"--window-position={workAreaWidth - 80},{workAreaHeight - 80} ",
-            "edgepeek" => $"--window-position={workAreaWidth - 10},{workAreaHeight - 10} ",
+            "tinycorner" or "hidden" => $"--window-position={workAreaWidth - 80},{workAreaHeight - 80} --window-size=1280,900 ",
+            "edgepeek" => $"--window-position={workAreaWidth - 10},{workAreaHeight - 10} --window-size=1280,900 ",
             // Minimized is kept for backward compatibility: it means offscreen as well.
             _ => "--window-position=-32000,-32000 --window-size=1280,900",
         };

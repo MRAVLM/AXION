@@ -37,6 +37,7 @@ const ProjectsPage = lazy(() => import("./pages/ProjectsPage").then((m) => ({ de
 const ChangesPage = lazy(() => import("./pages/ChangesPage").then((m) => ({ default: m.ChangesPage })));
 const HistoryPage = lazy(() => import("./pages/HistoryPage").then((m) => ({ default: m.HistoryPage })));
 const BrowserPage = lazy(() => import("./pages/BrowserPage").then((m) => ({ default: m.BrowserPage })));
+const RemotePage = lazy(() => import("./pages/RemotePage").then((m) => ({ default: m.RemotePage })));
 const DoctorPage = lazy(() => import("./pages/DoctorPage").then((m) => ({ default: m.DoctorPage })));
 const SettingsPage = lazy(() => import("./pages/SettingsPage").then((m) => ({ default: m.SettingsPage })));
 const AboutPage = lazy(() => import("./pages/AboutPage").then((m) => ({ default: m.AboutPage })));
@@ -572,6 +573,18 @@ export function AxionApp() {
           onOpenDoctor={openDoctor}
           onOpenProjects={openProjects}
           onOpenBrowse={browseWorkspace}
+        />
+      );
+      break;
+    case "remote":
+      pageNode = (
+        <RemotePage
+          workspace={workspace.current}
+          host={host.status}
+          pushToast={pushToast}
+          onOpenBrowse={browseWorkspace}
+          onOpenProjects={openProjects}
+          onOpenDoctor={openDoctor}
         />
       );
       break;

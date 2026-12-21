@@ -566,7 +566,7 @@ fn resolve_host(app: &AppHandle) -> Result<HostSpec, String> {
     }
 
     if let Some(repo_root) = repo_root() {
-        let dist = repo_root.join("engine-dist").join("win-x64");
+        let dist = repo_root.join("engine-dist").join(engine_dist_rid());
         exe_candidates.push(dist.join(exe_name));
         dll_candidates.push(dist.join("AxionHost.dll"));
         let bin_dir = repo_root
@@ -600,6 +600,19 @@ fn resolve_host(app: &AppHandle) -> Result<HostSpec, String> {
 fn repo_root() -> Option<PathBuf> {
     let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     manifest.parent()?.parent().map(|path| path.to_path_buf())
+}
+
+/// Runtime identifier of the self-contained engine build that matches this desktop binary.
+fn engine_dist_rid() -> &'static str {
+    if cfg!(windows) {
+        "win-x64"
+    } else if cfg!(target_os = "macos") {
+        if cfg!(target_arch = "aarch64") { "osx-arm64" } else { "osx-x64" }
+    } else if cfg!(target_arch = "aarch64") {
+        "linux-arm64"
+    } else {
+        "linux-x64"
+    }
 }
 
 fn find_local_dotnet_root() -> Option<PathBuf> {

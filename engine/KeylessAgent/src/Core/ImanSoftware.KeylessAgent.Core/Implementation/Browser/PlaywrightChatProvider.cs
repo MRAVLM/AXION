@@ -262,7 +262,7 @@ internal Func<BrowserOptions, IChromeWindowController> WindowControllerFactory {
     {
         await ChromeWindowMinimizer.HideAsync(
             page, launchedProcessId, BrowserConnector.ResolveUserDataDir(browserOptions),
-            browserOptions.ChromeDebugPort, log, cancellationToken);
+            browserOptions.ChromeDebugPort, log, cancellationToken, browserOptions.WindowMode);
     }
 
     /// <summary>

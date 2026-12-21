@@ -25,7 +25,15 @@ internal sealed class EnvironmentProbe : IEnvironmentTools
         _runner = runner;
     }
 
-    private sealed record EnvCache(string CreatedAtUtc, string Block, string Summary, Dictionary<string, ToolStatus>? Tools);
+    private const int CacheVersion = 2;
+    private static readonly TimeSpan CacheLifetime = TimeSpan.FromHours(24);
+    private static readonly TimeSpan MissingCacheLifetime = TimeSpan.FromMinutes(10);
+    private static readonly TimeSpan ToolFreshness = TimeSpan.FromHours(1);
+
+    private sealed record EnvCache(int? Version, string CreatedAtUtc, string Block, string Summary, Dictionary<string, ToolStatus>? Tools);
+
+    private static bool HasMissingTools(Dictionary<string, ToolStatus>? tools) =>
+        tools is not null && tools.Values.Any(t => t.State is ToolStates.Missing or ToolStates.StoreAlias);
 
     /// <summary>
     /// Probes the environment unless a fresh (<24h) cache exists in .agent/env.json;
@@ -45,12 +53,16 @@ internal sealed class EnvironmentProbe : IEnvironmentTools
                 try
                 {
                     var cached = System.Text.Json.JsonSerializer.Deserialize<EnvCache>(read.Data);
+                    var age = cached is not null &&
+                        DateTimeOffset.TryParse(cached.CreatedAtUtc, System.Globalization.CultureInfo.InvariantCulture,
+                            System.Globalization.DateTimeStyles.AssumeUniversal, out var at)
+                        ? DateTimeOffset.UtcNow - at
+                        : TimeSpan.MaxValue;
                     if (cached is not null &&
+                        cached.Version == CacheVersion &&
                         !string.IsNullOrWhiteSpace(cached.Block) &&
                         cached.Tools is { Count: > 0 } &&
-                        DateTimeOffset.TryParse(cached.CreatedAtUtc, System.Globalization.CultureInfo.InvariantCulture,
-                            System.Globalization.DateTimeStyles.AssumeUniversal, out var at) &&
-                        DateTimeOffset.UtcNow - at < TimeSpan.FromHours(24))
+                        age < (HasMissingTools(cached.Tools) ? MissingCacheLifetime : CacheLifetime))
                     {
                         return Outcome.Successful((cached.Block, cached.Summary ?? string.Empty,
                             (IReadOnlyDictionary<string, ToolStatus>)cached.Tools));
@@ -70,6 +82,7 @@ internal sealed class EnvironmentProbe : IEnvironmentTools
         try
         {
             var payload = System.Text.Json.JsonSerializer.Serialize(new EnvCache(
+                CacheVersion,
                 DateTimeOffset.UtcNow.ToString("O", System.Globalization.CultureInfo.InvariantCulture),
                 probe.Data.Block,
                 probe.Data.Summary,
@@ -98,13 +111,14 @@ internal sealed class EnvironmentProbe : IEnvironmentTools
     public async Task<ToolStatus> GetToolStatusAsync(string workspaceRoot, string tool, CancellationToken cancellationToken = default)
     {
         var cache = await ReadCacheAsync(workspaceRoot);
-        if (cache?.Tools is not null &&
+        if (cache?.Version == CacheVersion &&
+            cache.Tools is not null &&
             cache.Tools.TryGetValue(tool, out var cached) &&
             DateTimeOffset.TryParse(cached.CheckedAtUtc, System.Globalization.CultureInfo.InvariantCulture,
                 System.Globalization.DateTimeStyles.AssumeUniversal, out var checkedAt) &&
-            DateTimeOffset.UtcNow - checkedAt < TimeSpan.FromHours(1))
+            DateTimeOffset.UtcNow - checkedAt < (cached.State == ToolStates.Available ? ToolFreshness : MissingCacheLifetime))
         {
-            return cached; // fresh enough (1 h) — no probe needed for the fail-fast rule
+            return cached; // fresh enough — no probe needed for the fail-fast rule
         }
 
         // The cache is older than 1 h (or does not know the tool): cheap single-tool re-probe.
@@ -326,6 +340,7 @@ internal sealed class EnvironmentProbe : IEnvironmentTools
             tools[refreshed.Tool] = refreshed;
 
             var payload = System.Text.Json.JsonSerializer.Serialize(new EnvCache(
+                CacheVersion,
                 cache?.CreatedAtUtc ?? DateTimeOffset.UtcNow.ToString("O", System.Globalization.CultureInfo.InvariantCulture),
                 cache?.Block ?? string.Empty,
                 cache?.Summary ?? string.Empty,
@@ -344,7 +359,7 @@ internal sealed class EnvironmentProbe : IEnvironmentTools
     {
         try
         {
-            var result = await _runner.RunAsync(program, arguments, workingDirectory, timeoutSeconds: 3, cancellationToken);
+            var result = await _runner.RunAsync(program, arguments, workingDirectory, timeoutSeconds: 8, cancellationToken);
             var output = (result.Output + " " + result.Error).Trim();
             return result.ExitCode == 0 && output.Length > 0 ? output : null;
         }

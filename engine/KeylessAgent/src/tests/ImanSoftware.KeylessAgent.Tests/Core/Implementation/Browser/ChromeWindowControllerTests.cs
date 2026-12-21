@@ -160,7 +160,8 @@ public class ChromeWindowControllerTests
     public async Task Hide_MovesTheWindowToTheTinyCorner_StillNormal()
     {
         // Fully offscreen (-32000,-32000) is treated as OCCLUDED by Chrome and throttles the
-        // renderer (turn-17/18): the hide geometry is a VISIBLE 80x80 bottom-right square.
+        // renderer (turn-17/18): the hide geometry moves the full-size window to the
+        // bottom-right corner (position-only, no resize), leaving a visible 80x80 sliver.
         var (controller, cdp) = CreateController();
         var (screenWidth, screenHeight) = BrowserEnvironment.PrimaryScreenSize();
 
@@ -172,8 +173,8 @@ public class ChromeWindowControllerTests
             .Should().BeOfType<Dictionary<string, object>>().Which;
         shape["left"].Should().Be(screenWidth - 80);
         shape["top"].Should().Be(screenHeight - 80);
-        shape["width"].Should().Be(80);
-        shape["height"].Should().Be(80);
+        shape.Should().NotContainKey("width", "resizing to 80x80 collapses the page viewport");
+        shape.Should().NotContainKey("height", "resizing to 80x80 collapses the page viewport");
         shape["windowState"].Should().Be("normal",
             "visible on-screen so Chrome does not occlude-throttle, unlike minimized windows");
     }

@@ -19,8 +19,7 @@
         "minWidth": 900,
         "minHeight": 600,
         "center": true,
-        "titleBarStyle": "Overlay",
-        "hiddenTitle": true
+        "decorations": false
       }
     ],
     "security": {
@@ -38,7 +37,8 @@
       "icons/icon.ico"
     ],
     "resources": {
-      "resources/engine": "resources/engine"
+      "resources/engine": "resources/engine",
+      "resources/remote": "resources/remote"
     },
     "shortDescription": "Premium AI Coding Desktop Environment",
     "longDescription": "AXION is a desktop coding environment for KeylessAgent. It reviews changes, asks for approval, and keeps execution inside the workspace.",

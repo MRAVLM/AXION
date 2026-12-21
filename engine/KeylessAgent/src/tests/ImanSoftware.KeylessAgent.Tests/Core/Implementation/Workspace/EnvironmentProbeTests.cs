@@ -101,6 +101,7 @@ public class EnvironmentProbeTests : IDisposable
         var now = DateTimeOffset.UtcNow.ToString("O", System.Globalization.CultureInfo.InvariantCulture);
         var cache = System.Text.Json.JsonSerializer.Serialize(new
         {
+            Version = 2,
             CreatedAtUtc = now,
             Block = "[ENVIRONMENT][/ENVIRONMENT]",
             Summary = string.Empty,
@@ -127,6 +128,7 @@ public class EnvironmentProbeTests : IDisposable
         var stale = DateTimeOffset.UtcNow.AddHours(-2).ToString("O", System.Globalization.CultureInfo.InvariantCulture);
         var cache = System.Text.Json.JsonSerializer.Serialize(new
         {
+            Version = 2,
             CreatedAtUtc = stale,
             Block = "[ENVIRONMENT][/ENVIRONMENT]",
             Summary = string.Empty,
@@ -153,6 +155,7 @@ public class EnvironmentProbeTests : IDisposable
         var now = DateTimeOffset.UtcNow.ToString("O", System.Globalization.CultureInfo.InvariantCulture);
         var cache = System.Text.Json.JsonSerializer.Serialize(new
         {
+            Version = 2,
             CreatedAtUtc = now,
             Block = "[ENVIRONMENT][/ENVIRONMENT]",
             Summary = string.Empty,

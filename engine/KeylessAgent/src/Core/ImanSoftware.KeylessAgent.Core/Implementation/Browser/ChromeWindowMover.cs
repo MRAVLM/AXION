@@ -49,6 +49,13 @@ internal static class ChromeWindowMover
     private const uint SwpNoActivate = 0x0010;
     private const uint SwpNoSize = 0x0001;
     private const uint SwpShowWindow = 0x0040;
+    private const uint SwpNoMove = 0x0002;
+    private const uint SwpFrameChanged = 0x0020;
+    private const int GwlExStyle = -20;
+    private const long WsExToolWindow = 0x00000080L;
+    private const long WsExLayered = 0x00080000L;
+    private const long WsExNoActivate = 0x08000000L;
+    private const uint LwaAlpha = 0x00000002;
 
     /// <summary>
     /// Position tolerance (px) for the read-back checks. Chrome silently clamps small window
@@ -68,22 +75,16 @@ internal static class ChromeWindowMover
     /// verify the target; on mismatch force normal first and retry, up to 3 attempts.
     /// </summary>
     internal static async Task<bool> TryMoveViaCdpAsync(
-        ICDPSession session, long windowId, (int Left, int Top, int Width, int Height) bounds, string label,
+        ICDPSession session, long windowId, (int Left, int Top, int? Width, int? Height) bounds, string label,
         Action<string>? info = null, Action<string>? debug = null)
     {
+        var payload = BuildBoundsPayload(bounds);
         for (var attempt = 1; attempt <= 3; attempt++)
         {
             await session.SendAsync("Browser.setWindowBounds", new Dictionary<string, object>
             {
                 ["windowId"] = windowId,
-                ["bounds"] = new Dictionary<string, object>
-                {
-                    ["left"] = bounds.Left,
-                    ["top"] = bounds.Top,
-                    ["width"] = bounds.Width,
-                    ["height"] = bounds.Height,
-                    ["windowState"] = "normal",
-                },
+                ["bounds"] = payload,
             });
 
             if (await ReadBackMatchesAsync(session, windowId, bounds))
@@ -98,14 +99,7 @@ internal static class ChromeWindowMover
             await session.SendAsync("Browser.setWindowBounds", new Dictionary<string, object>
             {
                 ["windowId"] = windowId,
-                ["bounds"] = new Dictionary<string, object>
-                {
-                    ["left"] = bounds.Left,
-                    ["top"] = bounds.Top,
-                    ["width"] = bounds.Width,
-                    ["height"] = bounds.Height,
-                    ["windowState"] = "normal",
-                },
+                ["bounds"] = payload,
             });
 
             if (await ReadBackMatchesAsync(session, windowId, bounds))
@@ -120,6 +114,26 @@ internal static class ChromeWindowMover
         return false;
     }
 
+    /// <summary>
+    /// Builds the CDP bounds payload. Width/height are OMITTED when null (position-only
+    /// move): resizing to 80x80 collapses the page viewport, so hide geometry only moves
+    /// the full-size window into the corner and lets the screen clip it.
+    /// </summary>
+    internal static Dictionary<string, object> BuildBoundsPayload((int Left, int Top, int? Width, int? Height) bounds)
+    {
+        var payload = new Dictionary<string, object>
+        {
+            ["left"] = bounds.Left,
+            ["top"] = bounds.Top,
+            ["windowState"] = "normal",
+        };
+        if (bounds.Width is { } width)
+            payload["width"] = width;
+        if (bounds.Height is { } height)
+            payload["height"] = height;
+        return payload;
+    }
+
     private static async Task SetWindowStateAsync(ICDPSession session, long windowId, string windowState)
         => await session.SendAsync("Browser.setWindowBounds", new Dictionary<string, object>
         {
@@ -132,7 +146,7 @@ internal static class ChromeWindowMover
     /// <see cref="PositionTolerancePx"/> of the target. Width/height are ignored on purpose:
     /// Chrome clamps small sizes (an 80x80 request comes back ~516x95).
     /// </summary>
-    internal static async Task<bool> ReadBackMatchesAsync(ICDPSession session, long windowId, (int Left, int Top, int Width, int Height) bounds)
+    internal static async Task<bool> ReadBackMatchesAsync(ICDPSession session, long windowId, (int Left, int Top, int? Width, int? Height) bounds)
     {
         var response = await session.SendAsync("Browser.getWindowBounds",
             new Dictionary<string, object> { ["windowId"] = windowId });
@@ -293,6 +307,66 @@ internal static IPage? PickChatPage(IBrowserContext context)
            ?? context.Pages.FirstOrDefault();
 
     /// <summary>
+    /// Makes the tiny-corner window visually imperceptible WITHOUT hiding/minimizing it:
+    /// keeps the visible-on-screen 80x80 geometry (so Chrome never occlusion-throttles) and
+    /// applies WS_EX_TOOLWINDOW (no taskbar button, no Alt-Tab entry), WS_EX_NOACTIVATE
+    /// (never steals focus) and WS_EX_LAYERED with alpha 1/255 (effectively invisible).
+    /// Best-effort; returns true when at least one window was styled.
+    /// </summary>
+    internal static bool ApplyHiddenStyleWin32(
+        int launchedProcessId, string userDataDir, int debugPort, Action<string>? debug = null)
+    {
+        if (!OperatingSystem.IsWindows())
+            return false;
+        try
+        {
+            var handles = FindChromeWindowHandles(launchedProcessId, userDataDir, debugPort);
+            foreach (var handle in handles)
+            {
+                var style = GetWindowLongPtrCompat(handle, GwlExStyle).ToInt64();
+                style |= WsExToolWindow | WsExNoActivate | WsExLayered;
+                SetWindowLongPtrCompat(handle, GwlExStyle, new IntPtr(style));
+                SetLayeredWindowAttributes(handle, 0, 1, LwaAlpha);
+                SetWindowPos(handle, IntPtr.Zero, 0, 0, 0, 0,
+                    SwpNoMove | SwpNoSize | SwpNoZOrder | SwpNoActivate | SwpFrameChanged);
+            }
+            debug?.Invoke($"Win32 Hidden: applied invisible tool-window style to {handles.Count} Chrome window(s).");
+            return handles.Count > 0;
+        }
+        catch (Exception ex)
+        {
+            debug?.Invoke($"Win32 Hidden style failed: {ex.Message}");
+            return false;
+        }
+    }
+
+    /// <summary>Restores the normal interactive window style before showing the window.</summary>
+    internal static bool ClearHiddenStyleWin32(
+        int launchedProcessId, string userDataDir, int debugPort, Action<string>? debug = null)
+    {
+        if (!OperatingSystem.IsWindows())
+            return false;
+        try
+        {
+            var handles = FindChromeWindowHandles(launchedProcessId, userDataDir, debugPort);
+            foreach (var handle in handles)
+            {
+                SetLayeredWindowAttributes(handle, 0, 255, LwaAlpha);
+                var style = GetWindowLongPtrCompat(handle, GwlExStyle).ToInt64();
+                style &= ~(WsExLayered | WsExToolWindow | WsExNoActivate);
+                SetWindowLongPtrCompat(handle, GwlExStyle, new IntPtr(style));
+                SetWindowPos(handle, IntPtr.Zero, 0, 0, 0, 0,
+                    SwpNoMove | SwpNoSize | SwpNoZOrder | SwpNoActivate | SwpFrameChanged);
+            }
+            return handles.Count > 0;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
     /// Internal wrapper over the enumeration, for post-launch verification: the real HWNDs of
     /// our chrome.exe windows, so the caller can GetWindowRect them and compare against the
     /// requested launch geometry.
@@ -419,6 +493,16 @@ internal static IPage? PickChatPage(IBrowserContext context)
     [DllImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int X, int Y, int cx, int cy, uint uFlags);
+
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW", SetLastError = true)]
+    private static extern IntPtr GetWindowLongPtrCompat(IntPtr hWnd, int nIndex);
+
+    [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW", SetLastError = true)]
+    private static extern IntPtr SetWindowLongPtrCompat(IntPtr hWnd, int nIndex, IntPtr dwNewLong);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetLayeredWindowAttributes(IntPtr hWnd, uint crKey, byte bAlpha, uint dwFlags);
 
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]

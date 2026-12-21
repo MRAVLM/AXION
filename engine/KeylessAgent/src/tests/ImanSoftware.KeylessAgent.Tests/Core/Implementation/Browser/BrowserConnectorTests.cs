@@ -274,13 +274,13 @@ public class BrowserConnectorTests
     }
 
     [Fact]
-    public void ChromeArguments_TinyCorner_KeepsAVisible80x80SquareInTheCorner()
+    public void ChromeArguments_TinyCorner_KeepsAFullSizeWindowWithAn80x80SliverInTheCorner()
     {
         var arguments = BrowserEnvironment.ComposeChromeArguments(9222, @"C:\ka-profile", "TinyCorner", (1920, 1080));
 
         arguments.Should().Contain("--window-position=1840,1000", "the primary screen's bottom-right corner");
-        arguments.Should().NotContain("--window-size",
-            "visible-on-screen so Chrome does not occlude-throttle; 80x80 is the recommended minimum");
+        arguments.Should().Contain("--window-size=1280,900",
+            "full-size window keeps the page viewport usable; only an 80x80 sliver is on-screen");
         arguments.Should().NotContain("-32000");
     }
 
@@ -290,7 +290,7 @@ public class BrowserConnectorTests
         var arguments = BrowserEnvironment.ComposeChromeArguments(9222, @"C:\ka-profile", "EdgePeek", (1920, 1080));
 
         arguments.Should().Contain("--window-position=1910,1070");
-        arguments.Should().NotContain("--window-size");
+        arguments.Should().Contain("--window-size=1280,900");
     }
 
     [Fact]
@@ -304,40 +304,39 @@ public class BrowserConnectorTests
     }
 
     [Fact]
-    public void TinyCornerBounds_StaysInsideTheWorkArea_WhenATaskbarTakesSpace()
+    public void TinyCornerPosition_StaysInsideTheWorkArea_WhenATaskbarTakesSpace()
     {
         // Simulated taskbar: screen 1920x1080 with a 48px taskbar → work area 1920x1032.
-        // The square must fit entirely inside the WORK AREA — never overlap the taskbar
-        // region, where it would be invisible and indistinguishable.
+        // The visible 80x80 sliver must sit entirely inside the WORK AREA — never overlap the
+        // taskbar region, where it would be invisible and indistinguishable.
         const int workAreaWidth = 1920;
         const int workAreaHeight = 1032;
 
-        var bounds = BrowserEnvironment.TinyCornerBounds((workAreaWidth, workAreaHeight));
+        var bounds = BrowserEnvironment.TinyCornerPosition((workAreaWidth, workAreaHeight));
 
-        (bounds.Left + bounds.Width).Should().BeLessThanOrEqualTo(workAreaWidth,
-            "the square's right edge must stay inside the work area");
-        (bounds.Top + bounds.Height).Should().BeLessThanOrEqualTo(workAreaHeight,
-            "the square's bottom edge must stay ABOVE the taskbar");
         bounds.Left.Should().Be(workAreaWidth - 80);
         bounds.Top.Should().Be(workAreaHeight - 80);
+        bounds.Width.Should().BeNull("position-only: resizing to 80x80 collapses the page viewport");
+        bounds.Height.Should().BeNull("position-only: resizing to 80x80 collapses the page viewport");
     }
 
     [Fact]
-    public void TinyCornerBounds_NoTaskbar_ReturnsTheBottomRightCorner()
+    public void TinyCornerPosition_NoTaskbar_ReturnsTheBottomRightCorner()
     {
-        // No taskbar offset (full-screen work area): the square's bottom-right corner sits
-        // exactly at the screen's corner.
-        var bounds = BrowserEnvironment.TinyCornerBounds((1920, 1080));
+        // No taskbar offset (full-screen work area): the sliver's bottom-right corner sits
+        // exactly at the screen's corner, and the window keeps its full size.
+        var bounds = BrowserEnvironment.TinyCornerPosition((1920, 1080));
 
-        bounds.Should().Be((1840, 1000, 80, 80));
-        (bounds.Left + bounds.Width).Should().Be(1920);
-        (bounds.Top + bounds.Height).Should().Be(1080);
+        bounds.Should().Be((1840, 1000, null, null));
+        (bounds.Left + 80).Should().Be(1920);
+        (bounds.Top + 80).Should().Be(1080);
     }
 
     [Theory]
-    // TinyCorner and EdgePeek are position-only now (Chrome clamps --window-size).
-    [InlineData("TinyCorner", 1840, 952, null, null)]
-[InlineData("EdgePeek", 1910, 1022, null, null)]
+    // Corner modes launch a full-size window at the corner; only a sliver is on-screen.
+    [InlineData("TinyCorner", 1840, 952, 1280, 900)]
+    [InlineData("Hidden", 1840, 952, 1280, 900)]
+    [InlineData("EdgePeek", 1910, 1022, 1280, 900)]
     [InlineData("Offscreen", -32000, -32000, 1280, 900)]
     [InlineData("Minimized", -32000, -32000, 1280, 900)]
     public void RequestedWindowBounds_MapsEveryForcedMode(string mode, int left, int top, int? width, int? height)
