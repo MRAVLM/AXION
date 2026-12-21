@@ -33,6 +33,7 @@ DEFAULT_HOST = ROOT / "engine-dist" / (
 
 class HostClient:
     def __init__(self, exe: Path) -> None:
+        exe = exe.resolve()
         self.proc = subprocess.Popen(
             [str(exe)],
             stdin=subprocess.PIPE,
