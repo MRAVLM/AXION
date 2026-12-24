@@ -111,10 +111,7 @@ public sealed class ProtocolServer : IAsyncDisposable
     }
 
     private KeylessOptions LoadConfigForLoop(string workspaceRoot)
-    {
-        var outcome = LoadConfigAsync(workspaceRoot, createIfMissing: false, CancellationToken.None).GetAwaiter().GetResult();
-        return outcome.IsSuccess ? outcome.Data : KeylessOptions.CreateDefault();
-    }
+        => LoadConfigAsync(workspaceRoot, createIfMissing: false, CancellationToken.None).GetAwaiter().GetResult();
 
     /// <summary>Runs the read loop until stdin closes or host.shutdown is received.</summary>
     public async Task RunAsync(CancellationToken cancellationToken = default)
