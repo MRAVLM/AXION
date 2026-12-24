@@ -39,6 +39,7 @@ public sealed class ProtocolServer : IAsyncDisposable
         "browser.status", "browser.launch", "browser.show", "browser.hide", "browser.close",
         "diagnostics.system", "diagnostics.chat", "turn.run", "turn.cancel", "remote.status",
         "config.set_openai", "config.validate_openai",
+        "config.set_anthropic", "config.validate_anthropic",
     };
 
     /// <summary>Methods the authenticated mobile/remote server may invoke.</summary>
@@ -46,7 +47,7 @@ public sealed class ProtocolServer : IAsyncDisposable
     {
         "workspace.inspect", "git.status", "git.file", "changes.undo_latest", "config.get",
         "browser.status", "diagnostics.system", "turn.run", "turn.cancel", "remote.status",
-        "config.validate_openai",
+        "config.validate_openai", "config.validate_anthropic",
     };
 
     private static readonly JsonSerializerOptions JsonOptions = new()
@@ -96,12 +97,23 @@ public sealed class ProtocolServer : IAsyncDisposable
         var loggerFactory = verbose ? KeylessAgentServiceFactory.CreateFileLoggerFactory(workspaceRoot) : null;
         if (string.Equals(_currentProvider, "openai", StringComparison.OrdinalIgnoreCase))
         {
-            var outcome = LoadConfigAsync(workspaceRoot, createIfMissing: false, CancellationToken.None).GetAwaiter().GetResult();
-            var config = outcome.IsSuccess ? outcome.Data : KeylessOptions.CreateDefault();
+            var config = LoadConfigForLoop(workspaceRoot);
             var o = config.OpenAI;
             return KeylessAgentServiceFactory.CreateAgentLoop(new OpenAIChatProvider(o.ApiKey, o.Model, o.BaseUrl, loggerFactory), loggerFactory);
         }
+        if (string.Equals(_currentProvider, "anthropic", StringComparison.OrdinalIgnoreCase))
+        {
+            var config = LoadConfigForLoop(workspaceRoot);
+            var a = config.Anthropic;
+            return KeylessAgentServiceFactory.CreateAgentLoop(new AnthropicChatProvider(a.ApiKey, a.Model, a.BaseUrl, loggerFactory), loggerFactory);
+        }
         return KeylessAgentServiceFactory.CreateAgentLoop(loggerFactory);
+    }
+
+    private KeylessOptions LoadConfigForLoop(string workspaceRoot)
+    {
+        var outcome = LoadConfigAsync(workspaceRoot, createIfMissing: false, CancellationToken.None).GetAwaiter().GetResult();
+        return outcome.IsSuccess ? outcome.Data : KeylessOptions.CreateDefault();
     }
 
     /// <summary>Runs the read loop until stdin closes or host.shutdown is received.</summary>
@@ -238,8 +250,10 @@ public sealed class ProtocolServer : IAsyncDisposable
             "config.get" => await GetRedactedConfigAsync(RequireWorkspace(p), ct).ConfigureAwait(false),
             "config.set_approval_mode" => await SetApprovalModeAsync(p, ct).ConfigureAwait(false),
             "config.set_browser" => await SetBrowserOptionsAsync(p, ct).ConfigureAwait(false),
-            "config.set_openai" => await SetOpenAIOptionsAsync(p, ct).ConfigureAwait(false),
+            "config.set_openai" => await SetProviderOptionsAsync(p, "OpenAI", ct).ConfigureAwait(false),
             "config.validate_openai" => await ValidateOpenAIAsync(p, ct).ConfigureAwait(false),
+            "config.set_anthropic" => await SetProviderOptionsAsync(p, "Anthropic", ct).ConfigureAwait(false),
+            "config.validate_anthropic" => await ValidateAnthropicAsync(p, ct).ConfigureAwait(false),
             "browser.status" => await BrowserStatusAsync(p, ct).ConfigureAwait(false),
             "browser.launch" => await BrowserLaunchAsync(p, ct).ConfigureAwait(false),
             "browser.show" => await BrowserWindowAsync(p, "show", ct).ConfigureAwait(false),
@@ -350,8 +364,13 @@ public sealed class ProtocolServer : IAsyncDisposable
     private async Task<KeylessOptions> GetRedactedConfigAsync(string workspace, CancellationToken ct)
     {
         var config = await LoadConfigAsync(workspace, createIfMissing: false, ct).ConfigureAwait(false);
-        var masked = string.IsNullOrWhiteSpace(config.OpenAI.ApiKey) ? string.Empty : "***";
-        return config with { OpenAI = config.OpenAI with { ApiKey = masked } };
+        var maskedOpenAi = string.IsNullOrWhiteSpace(config.OpenAI.ApiKey) ? string.Empty : "***";
+        var maskedAnthropic = string.IsNullOrWhiteSpace(config.Anthropic.ApiKey) ? string.Empty : "***";
+        return config with
+        {
+            OpenAI = config.OpenAI with { ApiKey = maskedOpenAi },
+            Anthropic = config.Anthropic with { ApiKey = maskedAnthropic },
+        };
     }
 
     private async Task<object?> WorkspaceInspectAsync(JsonElement p, CancellationToken ct)
@@ -650,7 +669,7 @@ public sealed class ProtocolServer : IAsyncDisposable
         return await LoadConfigAsync(path, createIfMissing: false, ct).ConfigureAwait(false);
     }
 
-    private async Task<object?> SetOpenAIOptionsAsync(JsonElement p, CancellationToken ct)
+    private async Task<object?> SetProviderOptionsAsync(JsonElement p, string section, CancellationToken ct)
     {
         var path = RequireWorkspace(p);
         _ = await LoadConfigAsync(path, createIfMissing: true, ct).ConfigureAwait(false);
@@ -661,10 +680,10 @@ public sealed class ProtocolServer : IAsyncDisposable
         var text = await File.ReadAllTextAsync(configPath, ct).ConfigureAwait(false);
         var root = JsonNode.Parse(text, documentOptions: new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true }) as JsonObject
             ?? throw new RpcException(ErrorCodes.ConfigurationInvalid, "keyless.json is not a JSON object.");
-        if (!(root["OpenAI"] is JsonObject openai))
+        if (!(root[section] is JsonObject provider))
         {
-            openai = new JsonObject();
-            root["OpenAI"] = openai;
+            provider = new JsonObject();
+            root[section] = provider;
         }
 
         var changed = false;
@@ -672,24 +691,24 @@ public sealed class ProtocolServer : IAsyncDisposable
         {
             var trimmed = apiKey.Trim();
             if (trimmed.Length > 4096) throw new RpcException("AXION_INVALID_INPUT", "API key is too long.");
-            openai["ApiKey"] = trimmed;
+            provider["ApiKey"] = trimmed;
             changed = true;
         }
         if (TryOptString(p, "model", out var model) && model is not null)
         {
             var trimmed = model.Trim();
             if (trimmed.Length > 256) throw new RpcException("AXION_INVALID_INPUT", "Model name is too long.");
-            openai["Model"] = trimmed;
+            provider["Model"] = trimmed;
             changed = true;
         }
         if (TryOptString(p, "baseUrl", out var baseUrl) && baseUrl is not null)
         {
             var trimmed = baseUrl.Trim();
             if (trimmed.Length > 1024) throw new RpcException("AXION_INVALID_INPUT", "Base URL is too long.");
-            openai["BaseUrl"] = trimmed;
+            provider["BaseUrl"] = trimmed;
             changed = true;
         }
-        if (!changed) throw new RpcException("AXION_INVALID_INPUT", "No supported OpenAI setting was supplied.");
+        if (!changed) throw new RpcException("AXION_INVALID_INPUT", $"No supported {section} setting was supplied.");
 
         var tempPath = configPath + ".axion.tmp";
         await File.WriteAllTextAsync(tempPath, root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + Environment.NewLine, ct).ConfigureAwait(false);
@@ -697,7 +716,13 @@ public sealed class ProtocolServer : IAsyncDisposable
         return await LoadConfigAsync(path, createIfMissing: false, ct).ConfigureAwait(false);
     }
 
-    private async Task<object?> ValidateOpenAIAsync(JsonElement p, CancellationToken ct)
+    private Task<object?> ValidateOpenAIAsync(JsonElement p, CancellationToken ct)
+        => ValidateProviderKeyAsync(p, "OpenAI", "OPENAI_API_KEY", "https://api.openai.com/v1/chat/completions", anthropic: false, ct);
+
+    private Task<object?> ValidateAnthropicAsync(JsonElement p, CancellationToken ct)
+        => ValidateProviderKeyAsync(p, "Anthropic", "ANTHROPIC_API_KEY", "https://api.anthropic.com/v1/messages", anthropic: true, ct);
+
+    private async Task<object?> ValidateProviderKeyAsync(JsonElement p, string providerName, string envKey, string defaultBaseUrl, bool anthropic, CancellationToken ct)
     {
         string apiKey = string.Empty;
         string baseUrl = string.Empty;
@@ -706,44 +731,52 @@ public sealed class ProtocolServer : IAsyncDisposable
 
         if (string.IsNullOrWhiteSpace(apiKey))
         {
-            // Fall back to the saved config (or env).
             try
             {
-                var path = RequireWorkspace(p);
-                var outcome = await LoadConfigAsync(path, createIfMissing: false, ct).ConfigureAwait(false);
-                var config = outcome.IsSuccess ? outcome.Data : KeylessOptions.CreateDefault();
-                if (string.IsNullOrWhiteSpace(apiKey)) apiKey = config.OpenAI.ApiKey;
-                if (string.IsNullOrWhiteSpace(baseUrl)) baseUrl = config.OpenAI.BaseUrl;
+                var config = await LoadConfigAsync(RequireWorkspace(p), createIfMissing: false, ct).ConfigureAwait(false);
+                var savedKey = anthropic ? config.Anthropic.ApiKey : config.OpenAI.ApiKey;
+                var savedBase = anthropic ? config.Anthropic.BaseUrl : config.OpenAI.BaseUrl;
+                if (string.IsNullOrWhiteSpace(apiKey)) apiKey = savedKey;
+                if (string.IsNullOrWhiteSpace(baseUrl)) baseUrl = savedBase;
             }
             catch
             {
                 // workspace not supplied; rely on env below
             }
         }
-        if (string.IsNullOrWhiteSpace(apiKey)) apiKey = Environment.GetEnvironmentVariable("OPENAI_API_KEY") ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(apiKey)) apiKey = Environment.GetEnvironmentVariable(envKey) ?? string.Empty;
         if (string.IsNullOrWhiteSpace(apiKey))
-            throw new RpcException("AXION_INVALID_INPUT", "An OpenAI API key is required.");
+            throw new RpcException("AXION_INVALID_INPUT", $"An {providerName} API key is required.");
 
-        if (string.IsNullOrWhiteSpace(baseUrl)) baseUrl = "https://api.openai.com/v1/chat/completions";
-        var modelsUrl = baseUrl.Contains("/chat/completions", StringComparison.OrdinalIgnoreCase)
-            ? baseUrl.Replace("/chat/completions", "/models", StringComparison.OrdinalIgnoreCase)
-            : baseUrl.TrimEnd('/') + "/models";
+        if (string.IsNullOrWhiteSpace(baseUrl)) baseUrl = defaultBaseUrl;
+        var modelsUrl = baseUrl.Replace("/chat/completions", "/models", StringComparison.OrdinalIgnoreCase)
+            .Replace("/messages", "/models", StringComparison.OrdinalIgnoreCase);
+        if (!modelsUrl.Contains("/models", StringComparison.OrdinalIgnoreCase))
+            modelsUrl = modelsUrl.TrimEnd('/') + "/models";
 
         using var http = new HttpClient();
         using var request = new HttpRequestMessage(HttpMethod.Get, modelsUrl);
-        request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", apiKey);
+        if (anthropic)
+        {
+            request.Headers.Add("x-api-key", apiKey);
+            request.Headers.Add("anthropic-version", "2023-06-01");
+        }
+        else
+        {
+            request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", apiKey);
+        }
         try
         {
             using var response = await http.SendAsync(request, ct).ConfigureAwait(false);
             if (response.IsSuccessStatusCode)
-                return new { ok = true, message = "OpenAI API key validated." };
+                return new { ok = true, message = $"{providerName} API key validated." };
             var body = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
-            throw new RpcException("AXION_OPENAI_INVALID_KEY", $"OpenAI rejected the key ({(int)response.StatusCode}): {body}");
+            throw new RpcException("AXION_PROVIDER_INVALID_KEY", $"{providerName} rejected the key ({(int)response.StatusCode}): {body}");
         }
         catch (RpcException) { throw; }
         catch (Exception ex)
         {
-            throw new RpcException("AXION_OPENAI_VALIDATION_FAILED", $"Could not reach OpenAI: {ex.Message}");
+            throw new RpcException("AXION_PROVIDER_VALIDATION_FAILED", $"Could not reach {providerName}: {ex.Message}");
         }
     }
 
@@ -1035,8 +1068,8 @@ public sealed class ProtocolServer : IAsyncDisposable
         if (!Enum.TryParse<AgentPace>(paceRaw, ignoreCase: true, out var pace) || !Enum.IsDefined(pace))
             throw new RpcException("AXION_INVALID_INPUT", "Pace must be Step, Balanced or Batch.");
         var provider = (OptString(p, "provider") ?? "deepseek").Trim().ToLowerInvariant();
-        if (provider is not ("deepseek" or "openai"))
-            throw new RpcException("AXION_INVALID_INPUT", "Provider must be deepseek or openai.");
+        if (provider is not ("deepseek" or "openai" or "anthropic"))
+            throw new RpcException("AXION_INVALID_INPUT", "Provider must be deepseek, openai or anthropic.");
 
         if (!await _turnGate.WaitAsync(0, ct).ConfigureAwait(false))
             throw new RpcException("AXION_BUSY", "A turn is already running. Stop it before sending another request.");

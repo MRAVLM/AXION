@@ -186,7 +186,7 @@ export function AgentPage({
   onToast,
 }: AgentPageProps) {
   const { t, lang } = useI18n();
-  const PROVIDER_LABEL = { deepseek: t("settings.providerDeepSeek"), openai: t("settings.providerOpenAI") } as const;
+  const PROVIDER_LABEL = { deepseek: t("settings.providerDeepSeek"), openai: t("settings.providerOpenAI"), anthropic: t("settings.providerAnthropic") } as const;
   const [draft, setDraft] = useState("");
   const [pace, setPace] = useState<Pace>(settings.defaultPace);
   const [dryRun, setDryRun] = useState(settings.dryRunDefault);

@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using ImanSoftware.KeylessAgent.Abstractions.Models.Chat;
 using ImanSoftware.KeylessAgent.Abstractions.Models.Snapshot;
+using ImanSoftware.KeylessAgent.Abstractions.Services;
 using ImanSoftware.Outcomes;
 using Microsoft.Extensions.Logging;
 

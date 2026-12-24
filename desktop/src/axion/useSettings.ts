@@ -47,7 +47,7 @@ export function sanitizeSettings(raw: unknown): AxionSettings {
     fontSize: clamp(record.fontSize, 12, 18, DEFAULT_SETTINGS.fontSize),
     startup: asEnum(record.startup, ["last", "projects"] as const, DEFAULT_SETTINGS.startup),
     defaultPace: asEnum(record.defaultPace ?? record.pace, PACES, DEFAULT_SETTINGS.defaultPace),
-    agentProvider: asEnum(record.agentProvider, ["deepseek", "openai"] as const, DEFAULT_SETTINGS.agentProvider),
+    agentProvider: asEnum(record.agentProvider, ["deepseek", "openai", "anthropic"] as const, DEFAULT_SETTINGS.agentProvider),
     dryRunDefault: asBool(record.dryRunDefault ?? record.dryRun, DEFAULT_SETTINGS.dryRunDefault),
     verbose: asBool(record.verbose, DEFAULT_SETTINGS.verbose),
     inspectorWidth: clamp(record.inspectorWidth, 240, 520, DEFAULT_SETTINGS.inspectorWidth),

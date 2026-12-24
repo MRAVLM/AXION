@@ -93,6 +93,7 @@ const demoConfig: KeylessConfig = {
   commands: { allowlist: ["dotnet", "git", "npm", "node", "python"], autoApprove: ["ReadOnly", "Build"], batchFailureMode: "StopOnMutationFailure", timeoutSeconds: 180 },
   agent: { pace: "Balanced" },
   openai: { apiKey: "", model: "", baseUrl: "" },
+  anthropic: { apiKey: "", model: "", baseUrl: "" },
 };
 
 const demoHostProbe = {
@@ -288,6 +289,18 @@ export async function mockCall<T>(method: string, params: Record<string, unknown
       if (demoConfig.openai?.apiKey)
         return { ok: true, message: "Demo: stored key accepted." } as unknown as T;
       throw new Error("An OpenAI API key is required.");
+    case "config.set_anthropic":
+      if (!demoConfig.anthropic) demoConfig.anthropic = {};
+      if (typeof params.apiKey === "string") demoConfig.anthropic.apiKey = params.apiKey.trim().length > 0 ? "***" : "";
+      if (typeof params.model === "string") demoConfig.anthropic.model = params.model;
+      if (typeof params.baseUrl === "string") demoConfig.anthropic.baseUrl = params.baseUrl;
+      return demoConfig as unknown as T;
+    case "config.validate_anthropic":
+      if (typeof params.apiKey === "string" && params.apiKey.trim().length > 0)
+        return { ok: true, message: "Demo: key accepted." } as unknown as T;
+      if (demoConfig.anthropic?.apiKey)
+        return { ok: true, message: "Demo: stored key accepted." } as unknown as T;
+      throw new Error("An Anthropic API key is required.");
     case "browser.status":
       return demoBrowserStatus() as unknown as T;
     case "browser.launch":

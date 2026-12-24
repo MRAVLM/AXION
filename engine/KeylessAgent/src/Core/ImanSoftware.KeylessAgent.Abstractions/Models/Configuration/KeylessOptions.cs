@@ -63,6 +63,11 @@ public sealed record KeylessOptions
     /// OpenAI provider settings (API key stored locally in keyless.json; never committed).
     /// </summary>
     public OpenAIOptions OpenAI { get; init; } = new();
+
+    /// <summary>
+    /// Anthropic provider settings (API key stored locally in keyless.json; never committed).
+    /// </summary>
+    public AnthropicOptions Anthropic { get; init; } = new();
 }
 
 /// <summary>
@@ -77,6 +82,21 @@ public sealed record OpenAIOptions
     public string Model { get; init; } = string.Empty;
 
     /// <summary>Chat completions endpoint. Empty means the default OpenAI endpoint.</summary>
+    public string BaseUrl { get; init; } = string.Empty;
+}
+
+/// <summary>
+/// The <c>Anthropic</c> section: credentials and endpoint for the Anthropic chat provider.
+/// </summary>
+public sealed record AnthropicOptions
+{
+    /// <summary>Anthropic API key. Empty means "use ANTHROPIC_API_KEY env var".</summary>
+    public string ApiKey { get; init; } = string.Empty;
+
+    /// <summary>Model name. Empty means "claude-3-5-haiku-latest".</summary>
+    public string Model { get; init; } = string.Empty;
+
+    /// <summary>Messages endpoint. Empty means the default Anthropic endpoint.</summary>
     public string BaseUrl { get; init; } = string.Empty;
 }
 

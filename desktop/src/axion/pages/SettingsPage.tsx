@@ -115,10 +115,12 @@ export function SettingsPage({
   const { t, lang } = useI18n();
   const [section, setSection] = useState<SettingsSection>("general");
   const [approvalMode, setApprovalMode] = useState<ApprovalMode>(workspace?.config.mode ?? "Ask");
-  const [openaiKey, setOpenaiKey] = useState(workspace?.config.openai?.apiKey ?? "");
-  const [openaiModel, setOpenaiModel] = useState(workspace?.config.openai?.model ?? "");
-  const [openaiBusy, setOpenaiBusy] = useState(false);
-  const [openaiStatus, setOpenaiStatus] = useState<string | null>(null);
+  const [providerKey, setProviderKey] = useState("");
+  const [providerModel, setProviderModel] = useState("");
+  const [providerBusy, setProviderBusy] = useState(false);
+  const [providerStatus, setProviderStatus] = useState<string | null>(null);
+  const credentialProvider = settings.agentProvider === "deepseek" ? null : settings.agentProvider;
+  const providerConfig = credentialProvider === "openai" ? workspace?.config.openai : credentialProvider === "anthropic" ? workspace?.config.anthropic : undefined;
   const [modeBusy, setModeBusy] = useState(false);
   const [browserBusy, setBrowserBusy] = useState(false);
   const [restarting, setRestarting] = useState(false);
@@ -128,13 +130,10 @@ export function SettingsPage({
 
   useEffect(() => {
     if (workspace) setApprovalMode(workspace.config.mode);
-    if (workspace) {
-      setOpenaiKey("");
-      setOpenaiModel(workspace.config.openai?.model ?? "");
-      if (workspace.config.openai?.apiKey) setOpenaiStatus(t("settings.openaiKeySet"));
-      else setOpenaiStatus(null);
-    }
-  }, [workspace?.path, workspace?.config.mode, workspace?.config.openai?.apiKey, workspace?.config.openai?.model]); // eslint-disable-line react-hooks/exhaustive-deps
+    setProviderKey("");
+    setProviderModel(providerConfig?.model ?? "");
+    setProviderStatus(providerConfig?.apiKey ? t("settings.providerKeySet") : null);
+  }, [workspace?.path, workspace?.config.mode, settings.agentProvider, providerConfig?.apiKey, providerConfig?.model]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     setChromeDraft(settings.browserChromePath);
@@ -156,53 +155,45 @@ export function SettingsPage({
     }
   };
 
-  const applyOpenAI = async () => {
-    if (!workspace) return;
-    setOpenaiBusy(true);
-    setOpenaiStatus(null);
+  const providerLabel = credentialProvider === "anthropic" ? "Anthropic" : "OpenAI";
+  const setProviderMethod = credentialProvider === "anthropic" ? "config.set_anthropic" : "config.set_openai";
+  const validateProviderMethod = credentialProvider === "anthropic" ? "config.validate_anthropic" : "config.validate_openai";
+
+  const saveProvider = async (apiKey: string | null) => {
+    if (!workspace || !credentialProvider) return;
+    setProviderBusy(true);
+    setProviderStatus(null);
     try {
-      const params: Record<string, unknown> = { path: workspace.path, model: openaiModel };
-      if (openaiKey.trim()) params.apiKey = openaiKey;
-      await call<KeylessConfig>("config.set_openai", params);
-      pushToast({ tone: "success", title: t("settings.saved"), message: `${workspace.name} · OpenAI` });
+      const params: Record<string, unknown> = { path: workspace.path, model: providerModel };
+      if (apiKey !== null) params.apiKey = apiKey;
+      await call<KeylessConfig>(setProviderMethod, params);
+      setProviderKey("");
+      pushToast({ tone: "success", title: t("settings.saved"), message: `${workspace.name} · ${providerLabel}` });
       await onWorkspaceRefresh(true);
     } catch (caught) {
       pushToast({ tone: "error", title: t("agent.failed"), message: normalizeBridgeError(caught).message });
     } finally {
-      setOpenaiBusy(false);
+      setProviderBusy(false);
     }
   };
 
-  const validateOpenAI = async () => {
-    if (!workspace) return;
-    setOpenaiBusy(true);
-    setOpenaiStatus(null);
+  const applyProvider = () => saveProvider(providerKey.trim() ? providerKey : null);
+  const clearProviderKey = () => saveProvider("");
+
+  const validateProvider = async () => {
+    if (!workspace || !credentialProvider) return;
+    setProviderBusy(true);
+    setProviderStatus(null);
     try {
-      const result = await call<{ ok: boolean; message: string }>("config.validate_openai", { path: workspace.path, apiKey: openaiKey });
-      setOpenaiStatus(result.message);
+      const result = await call<{ ok: boolean; message: string }>(validateProviderMethod, { path: workspace.path, apiKey: providerKey });
+      setProviderStatus(result.message);
       pushToast({ tone: "success", title: t("settings.saved"), message: result.message });
     } catch (caught) {
       const msg = normalizeBridgeError(caught).message;
-      setOpenaiStatus(msg);
+      setProviderStatus(msg);
       pushToast({ tone: "error", title: t("agent.failed"), message: msg });
     } finally {
-      setOpenaiBusy(false);
-    }
-  };
-
-  const clearOpenAIKey = async () => {
-    if (!workspace) return;
-    setOpenaiBusy(true);
-    try {
-      await call<KeylessConfig>("config.set_openai", { path: workspace.path, apiKey: "", model: openaiModel });
-      setOpenaiKey("");
-      setOpenaiStatus(null);
-      pushToast({ tone: "success", title: t("settings.saved"), message: `${workspace.name} · OpenAI` });
-      await onWorkspaceRefresh(true);
-    } catch (caught) {
-      pushToast({ tone: "error", title: t("agent.failed"), message: normalizeBridgeError(caught).message });
-    } finally {
-      setOpenaiBusy(false);
+      setProviderBusy(false);
     }
   };
 
@@ -440,40 +431,41 @@ export function SettingsPage({
                   options={[
                     { value: "deepseek", label: t("settings.providerDeepSeek") },
                     { value: "openai", label: t("settings.providerOpenAI") },
+                    { value: "anthropic", label: t("settings.providerAnthropic") },
                   ]}
                 />
               </Row>
-              {settings.agentProvider === "openai" && (
-                <Row title={t("settings.openaiKey")} description={t("settings.openaiKeyDesc")} stack>
+              {credentialProvider && (
+                <Row title={t("settings.providerKey")} description={t("settings.providerKeyDesc")} stack>
                   <div className="config-grid">
                     <input
                       type="password"
                       className="text-input"
-                      value={openaiKey}
-                      onChange={(e) => setOpenaiKey(e.target.value)}
-                      placeholder="sk-..."
-                      aria-label={t("settings.openaiKey")}
+                      value={providerKey}
+                      onChange={(e) => setProviderKey(e.target.value)}
+                      placeholder={credentialProvider === "anthropic" ? "sk-ant-..." : "sk-..."}
+                      aria-label={t("settings.providerKey")}
                     />
                     <input
                       type="text"
                       className="text-input"
-                      value={openaiModel}
-                      onChange={(e) => setOpenaiModel(e.target.value)}
-                      placeholder="gpt-4o-mini"
-                      aria-label={t("settings.openaiModel")}
+                      value={providerModel}
+                      onChange={(e) => setProviderModel(e.target.value)}
+                      placeholder={credentialProvider === "anthropic" ? "claude-3-5-haiku-latest" : "gpt-4o-mini"}
+                      aria-label={t("settings.providerModel")}
                     />
                     <div className="button-row">
-                      <Button variant="primary" onClick={() => void applyOpenAI()} disabled={!workspace || openaiBusy || !openaiKey.trim()}>
-                        {openaiBusy ? t("settings.saving") : t("settings.save")}
+                      <Button variant="primary" onClick={() => void applyProvider()} disabled={!workspace || providerBusy || !providerKey.trim()}>
+                        {providerBusy ? t("settings.saving") : t("settings.save")}
                       </Button>
-                      <Button variant="secondary" onClick={() => void validateOpenAI()} disabled={!workspace || openaiBusy || (!openaiKey.trim() && !workspace.config.openai?.apiKey)}>
+                      <Button variant="secondary" onClick={() => void validateProvider()} disabled={!workspace || providerBusy || (!providerKey.trim() && !providerConfig?.apiKey)}>
                         {t("settings.validate")}
                       </Button>
-                      <Button variant="secondary" onClick={() => void clearOpenAIKey()} disabled={!workspace || openaiBusy || !workspace.config.openai?.apiKey}>
+                      <Button variant="secondary" onClick={() => void clearProviderKey()} disabled={!workspace || providerBusy || !providerConfig?.apiKey}>
                         {t("settings.clearKey")}
                       </Button>
                     </div>
-                    {openaiStatus && <p className="field-hint">{openaiStatus}</p>}
+                    {providerStatus && <p className="field-hint">{providerStatus}</p>}
                     {!workspace && <p className="field-hint">{t("settings.noDefaultWs")}</p>}
                   </div>
                 </Row>

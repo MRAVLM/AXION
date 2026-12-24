@@ -542,7 +542,7 @@ public sealed class ProtocolServerIntegrationTests
                 sessionId = "s-badprovider",
                 path = workspace,
                 request = "hi",
-                provider = "anthropic",
+                provider = "gemini",
             });
             Assert.True(response.TryGetProperty("error", out var error));
             Assert.Equal("AXION_INVALID_INPUT", error.GetProperty("code").GetString());

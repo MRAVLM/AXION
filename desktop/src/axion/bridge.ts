@@ -19,6 +19,8 @@ export type HostMethod =
   | "config.set_browser"
   | "config.set_openai"
   | "config.validate_openai"
+  | "config.set_anthropic"
+  | "config.validate_anthropic"
   | "browser.status"
   | "browser.launch"
   | "browser.show"

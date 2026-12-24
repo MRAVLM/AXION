@@ -34,7 +34,7 @@ export interface AxionSettings {
   fontSize: number;
   startup: "last" | "projects";
   defaultPace: Pace;
-  agentProvider: "deepseek" | "openai";
+  agentProvider: "deepseek" | "openai" | "anthropic";
   dryRunDefault: boolean;
   verbose: boolean;
   inspectorWidth: number;
@@ -171,6 +171,7 @@ export interface KeylessConfig {
   };
   agent: { pace: Pace };
   openai?: { apiKey?: string; model?: string; baseUrl?: string };
+  anthropic?: { apiKey?: string; model?: string; baseUrl?: string };
 }
 
 export interface WorkspaceCapabilities {
