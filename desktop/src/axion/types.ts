@@ -22,7 +22,7 @@ export type CheckStatus = "passed" | "warning" | "failed" | "not_checked";
 
 export interface AxionSettings {
   version: 1;
-  language: "auto" | "en" | "fa";
+  language: "auto" | import("./i18n").Lang;
   themeMode: ThemeMode;
   accent: AccentId;
   glass: boolean;
@@ -34,6 +34,7 @@ export interface AxionSettings {
   fontSize: number;
   startup: "last" | "projects";
   defaultPace: Pace;
+  agentProvider: "deepseek" | "openai";
   dryRunDefault: boolean;
   verbose: boolean;
   inspectorWidth: number;
@@ -59,6 +60,7 @@ export const DEFAULT_SETTINGS: AxionSettings = {
   fontSize: 14,
   startup: "last",
   defaultPace: "Balanced",
+  agentProvider: "deepseek",
   dryRunDefault: false,
   verbose: false,
   inspectorWidth: 300,
@@ -168,6 +170,7 @@ export interface KeylessConfig {
     timeoutSeconds: number;
   };
   agent: { pace: Pace };
+  openai?: { apiKey?: string; model?: string; baseUrl?: string };
 }
 
 export interface WorkspaceCapabilities {

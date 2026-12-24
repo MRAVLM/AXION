@@ -497,4 +497,59 @@ public sealed class ProtocolServerIntegrationTests
         Assert.Equal("TERMINAL_OUTPUT\n", activity.GetProperty("output").GetString());
         Assert.Equal(0, activity.GetProperty("exitCode").GetInt32());
     }
+
+    [Fact]
+    public async Task TurnRun_AcceptsAndEchoesProvider()
+    {
+        var workspace = CreateWorkspace();
+        try
+        {
+            var loop = new ScriptedAgentLoop
+            {
+                Handler = _ => Task.FromResult(new AgentTurnResult { Summary = "done", CompletedByDone = true }),
+            };
+            await using var host = new ProtocolHarness((_, _) => loop);
+            var response = await host.RequestAsync("turn.run", new
+            {
+                sessionId = "s-provider",
+                path = workspace,
+                request = "hi",
+                provider = "openai",
+            });
+            Assert.False(response.TryGetProperty("error", out _));
+            var started = Assert.Single(host.Events("turn.started"));
+            Assert.Equal("openai", ProtocolHarness.EventPayload(started).GetProperty("provider").GetString());
+        }
+        finally
+        {
+            DeleteWorkspace(workspace);
+        }
+    }
+
+    [Fact]
+    public async Task TurnRun_RejectsUnknownProvider()
+    {
+        var workspace = CreateWorkspace();
+        try
+        {
+            var loop = new ScriptedAgentLoop
+            {
+                Handler = _ => Task.FromResult(new AgentTurnResult { Summary = "done", CompletedByDone = true }),
+            };
+            await using var host = new ProtocolHarness((_, _) => loop);
+            var response = await host.RequestAsync("turn.run", new
+            {
+                sessionId = "s-badprovider",
+                path = workspace,
+                request = "hi",
+                provider = "anthropic",
+            });
+            Assert.True(response.TryGetProperty("error", out var error));
+            Assert.Equal("AXION_INVALID_INPUT", error.GetProperty("code").GetString());
+        }
+        finally
+        {
+            DeleteWorkspace(workspace);
+        }
+    }
 }

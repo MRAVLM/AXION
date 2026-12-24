@@ -24,7 +24,7 @@ import { MarkdownMessage } from "../components/MarkdownMessage";
 import { DiffViewer } from "../components/DiffViewer";
 import { Modal } from "../components/Modal";
 import { AxionMark, AxionOrb } from "../components/Brand";
-import { Badge, Button, Notice, Segmented, cx } from "../components/ui";
+import { Badge, Button, Notice, Segmented, Tooltip, cx } from "../components/ui";
 import { messageDirection, titleFromRequest } from "../text";
 import type {
   AgentMessage,
@@ -156,7 +156,7 @@ interface AgentPageProps {
   agentStatus: AgentStatus;
   preview: PendingChange | null;
   onClosePreview: () => void;
-  onSend: (workspace: WorkspaceInfo, request: string, options: { dryRun: boolean; pace: Pace; verbose: boolean }) => Promise<boolean>;
+  onSend: (workspace: WorkspaceInfo, request: string, options: { dryRun: boolean; pace: Pace; verbose: boolean; provider?: AxionSettings["agentProvider"] }) => Promise<boolean>;
   onStop: () => Promise<void>;
   onNewSession: () => void;
   onOpenProjects: () => void;
@@ -186,6 +186,7 @@ export function AgentPage({
   onToast,
 }: AgentPageProps) {
   const { t, lang } = useI18n();
+  const PROVIDER_LABEL = { deepseek: t("settings.providerDeepSeek"), openai: t("settings.providerOpenAI") } as const;
   const [draft, setDraft] = useState("");
   const [pace, setPace] = useState<Pace>(settings.defaultPace);
   const [dryRun, setDryRun] = useState(settings.dryRunDefault);
@@ -232,8 +233,8 @@ export function AgentPage({
     setDraft("");
     setAttached([]);
     stickRef.current = true;
-    void onSend(workspace, text + context, { dryRun, pace, verbose });
-  }, [attached, canSend, draft, dryRun, onSend, pace, t, verbose, workspace]);
+    void onSend(workspace, text + context, { dryRun, pace, verbose, provider: settings.agentProvider });
+  }, [attached, canSend, draft, dryRun, onSend, pace, settings.agentProvider, t, verbose, workspace]);
 
   const copyText = useCallback(
     async (text: string) => {
@@ -292,6 +293,9 @@ export function AgentPage({
                   <GitBranch size={12} aria-hidden /><span className="mono">{workspace.capabilities.currentBranch}</span>
                 </span>
               )}
+              <span className="header-context" title={t("settings.provider")}>
+                <span>{PROVIDER_LABEL[settings.agentProvider]}</span>
+              </span>
             </div>
           </div>
           <div className="agent-header-actions">
@@ -329,31 +333,35 @@ export function AgentPage({
       >
         {!workspace ? (
           <div className="agent-empty-wrap">
-            <AxionOrb size={128} />
-            <h2>{t("agent.openWsTitle")}</h2>
-            <p>{t("agent.openWsDesc")}</p>
-            <div className="btn-row center">
-              <Button variant="primary" icon={FolderOpen} onClick={onBrowse}>{t("projects.openFolder")}</Button>
-              <Button variant="secondary" icon={FolderGit2} onClick={onOpenProjects}>{t("nav.projects")}</Button>
+            <div className="agent-empty-card glass">
+              <AxionOrb size={96} />
+              <h2>{t("agent.openWsTitle")}</h2>
+              <p>{t("agent.openWsDesc")}</p>
+              <div className="btn-row center">
+                <Button variant="primary" icon={FolderOpen} onClick={onBrowse}>{t("projects.openFolder")}</Button>
+                <Button variant="secondary" icon={FolderGit2} onClick={onOpenProjects}>{t("nav.projects")}</Button>
+              </div>
             </div>
           </div>
         ) : !active || active.messages.length === 0 ? (
           <div className="agent-hero">
-            <AxionOrb size={154} />
-            <h2>{t("agent.heroTitle")}</h2>
-            <p>{t("agent.heroSub", { name: workspace.name, branch: workspace.capabilities?.currentBranch || "—" })}</p>
-            <div className="suggestion-list">
-              {suggestions.map((suggestion) => (
-                <button
-                  key={suggestion}
-                  type="button"
-                  className="suggestion"
-                  onClick={() => { setDraft(suggestion); textareaRef.current?.focus(); }}
-                >
-                  <span>{suggestion}</span>
-                  <ArrowUp size={13} aria-hidden />
-                </button>
-              ))}
+            <div className="agent-hero-card glass">
+              <AxionOrb size={112} />
+              <h2>{t("agent.heroTitle")}</h2>
+              <p>{t("agent.heroSub", { name: workspace.name, branch: workspace.capabilities?.currentBranch || "—" })}</p>
+              <div className="suggestion-list">
+                {suggestions.map((suggestion) => (
+                  <button
+                    key={suggestion}
+                    type="button"
+                    className="suggestion"
+                    onClick={() => { setDraft(suggestion); textareaRef.current?.focus(); }}
+                  >
+                    <span>{suggestion}</span>
+                    <ArrowUp size={13} aria-hidden />
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
         ) : (
@@ -489,16 +497,17 @@ export function AgentPage({
                   ]}
                 />
               </div>
-              <button
-                type="button"
-                className={cx("chip-toggle", dryRun && "on")}
-                aria-pressed={dryRun}
-                disabled={running || !workspace}
-                onClick={() => setDryRun((value) => !value)}
-                title={t("agent.dryRun")}
-              >
-                <FlaskConical size={12} aria-hidden /><span>{t("agent.dryRun")}</span>
-              </button>
+              <Tooltip label={t("agent.dryRun")}>
+                <button
+                  type="button"
+                  className={cx("chip-toggle", dryRun && "on")}
+                  aria-pressed={dryRun}
+                  disabled={running || !workspace}
+                  onClick={() => setDryRun((value) => !value)}
+                >
+                  <FlaskConical size={12} aria-hidden /><span>{t("agent.dryRun")}</span>
+                </button>
+              </Tooltip>
               <button
                 type="button"
                 className={cx("chip-toggle subtle", verbose && "on")}

@@ -1,4 +1,5 @@
-import type { ButtonHTMLAttributes, ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import type { ButtonHTMLAttributes } from "react";
 import type { LucideIcon } from "lucide-react";
 
 export function cx(...values: Array<string | false | null | undefined>): string {
@@ -183,5 +184,75 @@ export function Notice({ tone = "info", children, icon: Icon }: { tone?: "info" 
       {Icon && <Icon size={15} strokeWidth={1.9} aria-hidden />}
       <div>{children}</div>
     </div>
+  );
+}
+
+// ---------------------------------------------------------------- custom Select (glassy, no native dropdown)
+interface SelectOption { value: string; label: string; }
+interface SelectProps {
+  value: string;
+  options: SelectOption[];
+  onChange: (value: string) => void;
+  ariaLabel: string;
+  icon?: LucideIcon;
+  className?: string;
+}
+export function Select({ value, options, onChange, ariaLabel, icon: Icon, className }: SelectProps) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  const selected = options.find((o) => o.value === value) ?? options[0];
+  useEffect(() => {
+    if (!open) return;
+    const onDoc = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    document.addEventListener("mousedown", onDoc);
+    document.addEventListener("keydown", onKey);
+    return () => { document.removeEventListener("mousedown", onDoc); document.removeEventListener("keydown", onKey); };
+  }, [open]);
+  return (
+    <div className={cx("ax-select", open && "open", className)} ref={ref}>
+      <button
+        type="button"
+        className="ax-select-trigger"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-label={ariaLabel}
+        onClick={() => setOpen((v) => !v)}
+      >
+        {Icon && <Icon size={15} aria-hidden />}
+        <span className="ax-select-value">{selected?.label}</span>
+        <span className="ax-select-caret" aria-hidden>▾</span>
+      </button>
+      {open && (
+        <ul className="ax-select-menu" role="listbox" aria-label={ariaLabel}>
+          {options.map((opt) => (
+            <li key={opt.value}>
+              <button
+                type="button"
+                role="option"
+                aria-selected={opt.value === value}
+                className={cx("ax-select-option", opt.value === value && "selected")}
+                onClick={() => { onChange(opt.value); setOpen(false); }}
+              >
+                {opt.label}
+                {opt.value === value && <span className="ax-select-check" aria-hidden>✓</span>}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- Tooltip (custom, replaces native title)
+interface TooltipProps { label: string; children: ReactNode; }
+export function Tooltip({ label, children }: TooltipProps) {
+  const [open, setOpen] = useState(false);
+  return (
+    <span className="ax-tooltip-wrap" onMouseEnter={() => setOpen(true)} onMouseLeave={() => setOpen(false)} onFocus={() => setOpen(true)} onBlur={() => setOpen(false)}>
+      {children}
+      {open && <span className="ax-tooltip" role="tooltip">{label}</span>}
+    </span>
   );
 }

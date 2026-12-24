@@ -170,12 +170,25 @@
     return response.json();
   }
 
+  let sseRetryTimer = null;
+  function scheduleSseReconnect() {
+    if (sseRetryTimer) return;
+    sseRetryTimer = setTimeout(() => {
+      sseRetryTimer = null;
+      if (state.baseUrl && state.token) openSse();
+    }, 2500);
+  }
   function openSse() {
     if (sse) { sse.close(); sse = null; }
     const url = state.baseUrl + '/api/events?token=' + encodeURIComponent(state.token);
     sse = new EventSource(url);
     sse.onopen = () => { state.connected = true; updateConnectionDot(); };
-    sse.onerror = () => { state.connected = false; updateConnectionDot(); };
+    sse.onerror = () => {
+      state.connected = false;
+      updateConnectionDot();
+      if (sse) { sse.close(); sse = null; }
+      scheduleSseReconnect();
+    };
     sse.onmessage = (event) => {
       try { handleEvent(JSON.parse(event.data)); }
       catch (err) { console.error('AXION remote event parse failed', err); }
@@ -933,6 +946,12 @@
     }
 
     renderToast();
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && state.baseUrl && state.token && !state.connected) {
+        openSse();
+        refreshWorkspace();
+      }
+    });
     if (state.baseUrl && state.token) {
       state.connecting = true;
       renderConnect();

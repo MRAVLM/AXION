@@ -7,6 +7,7 @@ import type {
   AgentMessage,
   AgentStatus,
   AgentTurnResult,
+  AxionSettings,
   HostEvent,
   Pace,
   PendingChange,
@@ -110,7 +111,7 @@ export interface SessionsController {
   history: SessionRecord[];
   uiRequests: UiRequest[];
   waitingMessage: string | null;
-  sendTurn: (workspace: WorkspaceInfo, request: string, options: { dryRun: boolean; pace: Pace; verbose: boolean }) => Promise<boolean>;
+  sendTurn: (workspace: WorkspaceInfo, request: string, options: { dryRun: boolean; pace: Pace; verbose: boolean; provider?: AxionSettings["agentProvider"] }) => Promise<boolean>;
   stopTurn: () => Promise<void>;
   respondUiRequest: (request: UiRequest, result: unknown) => Promise<void>;
   newSession: () => void;
@@ -462,7 +463,7 @@ export function useSessions({ pushToast, onFinalized }: SessionsOptions): Sessio
     async (
       workspace: WorkspaceInfo,
       request: string,
-      options: { dryRun: boolean; pace: Pace; verbose: boolean },
+      options: { dryRun: boolean; pace: Pace; verbose: boolean; provider?: AxionSettings["agentProvider"] },
     ): Promise<boolean> => {
       const text = request.trim();
       if (!text) return false;
@@ -500,6 +501,7 @@ export function useSessions({ pushToast, onFinalized }: SessionsOptions): Sessio
           dryRun: options.dryRun,
           pace: options.pace,
           verbose: options.verbose,
+          provider: options.provider ?? "deepseek",
         });
         applyEnvelope(session.id, envelope);
         return envelope.status === "completed";

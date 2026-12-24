@@ -1,13 +1,31 @@
 import { createContext, useContext, type ReactNode } from "react";
 
-export type Lang = "en" | "fa";
+export type Lang = "en" | "fa" | "ru" | "ar" | "tr" | "de" | "fr" | "es" | "zh" | "ja" | "ko" | "it" | "pt";
 
-export function resolveLang(language: "auto" | "en" | "fa", navigatorLanguage?: string): Lang {
-  if (language === "fa" || language === "en") return language;
-  return (navigatorLanguage ?? "en").toLowerCase().startsWith("fa") ? "fa" : "en";
+export const LANGUAGES: Array<{ code: Lang; label: string; native: string }> = [
+  { code: "en", label: "English", native: "English" },
+  { code: "fa", label: "Persian", native: "فارسی" },
+  { code: "ru", label: "Russian", native: "Русский" },
+  { code: "ar", label: "Arabic", native: "العربية" },
+  { code: "tr", label: "Turkish", native: "Türkçe" },
+  { code: "de", label: "German", native: "Deutsch" },
+  { code: "fr", label: "French", native: "Français" },
+  { code: "es", label: "Spanish", native: "Español" },
+  { code: "zh", label: "Chinese", native: "中文" },
+  { code: "ja", label: "Japanese", native: "日本語" },
+  { code: "ko", label: "Korean", native: "한국어" },
+  { code: "it", label: "Italian", native: "Italiano" },
+  { code: "pt", label: "Portuguese", native: "Português" },
+];
+
+export function resolveLang(language: "auto" | Lang, navigatorLanguage?: string): Lang {
+  if (language !== "auto") return language;
+  const nav = (navigatorLanguage ?? "en").toLowerCase();
+  const match = LANGUAGES.find((item) => nav.startsWith(item.code));
+  return match ? match.code : "en";
 }
 
-type Entry = { en: string; fa: string };
+type Entry = { en: string; fa: string } & Partial<Record<Lang, string>>;
 
 const D: Record<string, Entry> = {
   // Shell
@@ -152,6 +170,17 @@ const D: Record<string, Entry> = {
   "settings.paceBatch": { en: "Batch", fa: "دسته‌ای" },
   "settings.dryRunDefault": { en: "Dry run by default", fa: "اجرای آزمایشی به‌صورت پیش‌فرض" },
   "settings.verbose": { en: "Verbose diagnostics", fa: "جزئیات تشخیصی" },
+  "settings.provider": { en: "Agent provider", fa: "تأمین‌کننده عامل" },
+  "settings.providerDesc": { en: "Choose which agent backend AXION shows and uses.", fa: "تأمین‌کننده‌ای که AXION نمایش می‌دهد و استفاده می‌کند." },
+  "settings.providerDeepSeek": { en: "DeepSeek (KeylessAgent)", fa: "DeepSeek (KeylessAgent)" },
+  "settings.providerOpenAI": { en: "OpenAI", fa: "OpenAI" },
+  "settings.openaiKey": { en: "OpenAI API key", fa: "کلید API OpenAI" },
+  "settings.openaiKeyDesc": { en: "Stored in the workspace keyless.json. Never committed.", fa: "در keyless.json پروژه ذخیره می‌شود. هرگز commit نمی‌شود." },
+  "settings.openaiKeySet": { en: "A key is already stored. Enter a new key to replace it.", fa: "یک کلید ذخیره شده است. برای جایگزینی کلید جدید وارد کنید." },
+  "settings.openaiModel": { en: "Model", fa: "مدل" },
+  "settings.save": { en: "Save", fa: "ذخیره" },
+  "settings.validate": { en: "Validate", fa: "بررسی" },
+  "settings.clearKey": { en: "Clear key", fa: "پاک کردن کلید" },
   "settings.approvalMode": { en: "Approval mode", fa: "حالت تأیید" },
   "settings.approvalModeDesc": { en: "Saved to the workspace by KeylessAgent Core.", fa: "توسط KeylessAgent Core در پروژه ذخیره می‌شود." },
   "settings.approvalAsk": { en: "Ask — confirm risky operations", fa: "پرسش — تأیید کارهای پرخطر" },
@@ -207,6 +236,36 @@ const D: Record<string, Entry> = {
   "about.makeInstaller": { en: "Installers are built automatically on GitHub Actions for Windows (NSIS/MSI), macOS (DMG/app zip) and Linux (AppImage/deb).", fa: "نصب‌کننده‌ها به‌صورت خودکار در GitHub Actions برای ویندوز (NSIS/MSI)، مک (DMG و zip برنامه) و لینوکس (AppImage/deb) ساخته می‌شوند." },
   "about.copyright": { en: "© 2026 Amir Ali Marjani (MRAVLM) · امیرعلی مرجانی · Apache-2.0", fa: "© ۲۰۲۶ امیرعلی مرجانی (MRAVLM) · Amir Ali Marjani · Apache-2.0" },
 
+  // Changes page
+  "changes.title": { en: "Changes", fa: "تغییرات" },
+  "changes.desc": { en: "Review Git changes in the open workspace.", fa: "تغییرات Git را در پروژه باز بررسی کنید." },
+  "changes.noWorkspaceTitle": { en: "No workspace open", fa: "پروژه‌ای باز نیست" },
+  "changes.noWorkspaceMsg": { en: "Open a project to inspect its branch, changed files and diffs.", fa: "برای بررسی شاخه، فایل‌های تغییرکرده و diffها یک پروژه باز کنید." },
+  "changes.restoreLatest": { en: "Restore latest backup", fa: "بازگردانی آخرین پشتیبان" },
+  "changes.refresh": { en: "Refresh", fa: "به‌روزرسانی" },
+  "changes.backToAgent": { en: "Back to Agent", fa: "بازگشت به عامل" },
+  "changes.workingTree": { en: "Working tree", fa: "درخت کاری" },
+  "changes.pendingPreviews": { en: "Pending previews", fa: "پیش‌نمایش‌های در انتظار" },
+  "changes.added": { en: "Added", fa: "افزوده" },
+  "changes.modified": { en: "Modified", fa: "تغییرکرده" },
+  "changes.deleted": { en: "Deleted", fa: "حذف‌شده" },
+  "changes.noChanges": { en: "No changes to review", fa: "تغییری برای بررسی نیست" },
+  "changes.notRepo": { en: "This folder is not a Git repository", fa: "این پوشه یک مخزن Git نیست" },
+  "changes.loadingDiff": { en: "Loading diff…", fa: "در حال بارگذاری diff…" },
+  "changes.readingHost": { en: "Reading the file pair from the host.", fa: "در حال خواندن جفت فایل از موتور." },
+  "changes.selectFile": { en: "Select a file to view its diff", fa: "یک فایل را برای دیدن diff انتخاب کنید" },
+  "changes.workingTreeClean": { en: "Working tree clean", fa: "درخت کاری تمیز است" },
+  "changes.noUncommitted": { en: "No uncommitted files.", fa: "فایل commitنشده‌ای نیست." },
+  "changes.legendAdded": { en: "Added", fa: "افزوده" },
+  "changes.legendModified": { en: "Modified", fa: "تغییرکرده" },
+  "changes.legendDeleted": { en: "Deleted", fa: "حذف‌شده" },
+  "changes.binary": { en: "Binary file", fa: "فایل باینری" },
+  "changes.binaryHint": { en: "AXION shows a text diff only. Use Git in a terminal to review this binary change.", fa: "AXION فقط diff متنی نشان می‌دهد. برای بررسی این تغییر باینری از Git در ترمینال استفاده کنید." },
+  "changes.noPreviewContent": { en: "No preview content was sent", fa: "محتوای پیش‌نمایشی ارسال نشد" },
+  "changes.corePreview": { en: "Core preview", fa: "پیش‌نمایش Core" },
+  "changes.uncommitted": { en: "uncommitted change", fa: "تغییر commitنشده" },
+  "changes.uncommittedPlural": { en: "uncommitted changes", fa: "تغییرات commitنشده" },
+
   // Common
   "common.close": { en: "Close", fa: "بستن" },
   "common.cancel": { en: "Cancel", fa: "لغو" },
@@ -217,7 +276,7 @@ const D: Record<string, Entry> = {
 
 export function translate(lang: Lang, key: string, vars?: Record<string, string>): string {
   const entry = D[key];
-  let text = entry ? entry[lang] : key;
+  let text = entry ? (entry[lang] ?? entry.en) : key;
   if (vars) {
     for (const [name, value] of Object.entries(vars)) text = text.split(`{${name}}`).join(value);
   }

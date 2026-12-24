@@ -92,6 +92,7 @@ const demoConfig: KeylessConfig = {
   git: { autoInit: true, branchPrefix: "agent/", protectedBranchPatterns: ["main", "master", "release*"] },
   commands: { allowlist: ["dotnet", "git", "npm", "node", "python"], autoApprove: ["ReadOnly", "Build"], batchFailureMode: "StopOnMutationFailure", timeoutSeconds: 180 },
   agent: { pace: "Balanced" },
+  openai: { apiKey: "", model: "", baseUrl: "" },
 };
 
 const demoHostProbe = {
@@ -273,6 +274,20 @@ export async function mockCall<T>(method: string, params: Record<string, unknown
       if (typeof params.autoLaunchChrome === "boolean") demoConfig.browser.autoLaunchChrome = params.autoLaunchChrome;
       if (typeof params.reuseExistingTab === "boolean") demoConfig.browser.reuseExistingTab = params.reuseExistingTab;
       return demoConfig as unknown as T;
+    case "config.set_openai":
+      if (!demoConfig.openai) demoConfig.openai = {};
+      if (typeof params.apiKey === "string") {
+        demoConfig.openai.apiKey = params.apiKey.trim().length > 0 ? "***" : "";
+      }
+      if (typeof params.model === "string") demoConfig.openai.model = params.model;
+      if (typeof params.baseUrl === "string") demoConfig.openai.baseUrl = params.baseUrl;
+      return demoConfig as unknown as T;
+    case "config.validate_openai":
+      if (typeof params.apiKey === "string" && params.apiKey.trim().length > 0)
+        return { ok: true, message: "Demo: key accepted." } as unknown as T;
+      if (demoConfig.openai?.apiKey)
+        return { ok: true, message: "Demo: stored key accepted." } as unknown as T;
+      throw new Error("An OpenAI API key is required.");
     case "browser.status":
       return demoBrowserStatus() as unknown as T;
     case "browser.launch":
@@ -317,7 +332,7 @@ async function runDemoTurn(params: Record<string, unknown>): Promise<TurnEnvelop
   const sessionId = String(params.sessionId ?? "demo");
   const request = String(params.request ?? "");
   const startedAt = new Date().toISOString();
-  baseEvent("turn.started", { sessionId, turnId: `demo-${Date.now()}`, workspace: demoWorkspace, request, dryRun: Boolean(params.dryRun), pace: params.pace ?? "Balanced", startedAt });
+  baseEvent("turn.started", { sessionId, turnId: `demo-${Date.now()}`, workspace: demoWorkspace, request, dryRun: Boolean(params.dryRun), pace: params.pace ?? "Balanced", provider: params.provider ?? "deepseek", startedAt });
   try {
     await sleep(180);
     baseEvent("activity.progress", { sessionId, activity: { id: `a-${Date.now()}-1`, type: "SessionStarting", label: "Preparing session", detail: "Loading keyless.json and checking git preconditions (demo preview)", status: "running", createdAt: new Date().toISOString() } });

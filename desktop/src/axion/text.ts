@@ -13,7 +13,7 @@ export function detectDirection(text: string): "rtl" | "ltr" {
   return "ltr";
 }
 
-export function messageDirection(text: string, language: "auto" | "en" | "fa"): "rtl" | "ltr" {
+export function messageDirection(text: string, language: "auto" | import("./i18n").Lang): "rtl" | "ltr" {
   if (language === "fa") return "rtl";
   if (language === "en") return "ltr";
   return detectDirection(text);

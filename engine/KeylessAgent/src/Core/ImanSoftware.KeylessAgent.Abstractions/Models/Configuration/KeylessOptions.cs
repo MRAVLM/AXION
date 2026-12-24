@@ -58,6 +58,26 @@ public sealed record KeylessOptions
     /// Pacing of the model's replies: how many non-say commands one response may carry.
     /// </summary>
     public AgentOptions Agent { get; init; } = new();
+
+    /// <summary>
+    /// OpenAI provider settings (API key stored locally in keyless.json; never committed).
+    /// </summary>
+    public OpenAIOptions OpenAI { get; init; } = new();
+}
+
+/// <summary>
+/// The <c>OpenAI</c> section: credentials and endpoint for the OpenAI chat provider.
+/// </summary>
+public sealed record OpenAIOptions
+{
+    /// <summary>OpenAI API key. Empty means "use OPENAI_API_KEY env var".</summary>
+    public string ApiKey { get; init; } = string.Empty;
+
+    /// <summary>Model name. Empty means "gpt-4o-mini".</summary>
+    public string Model { get; init; } = string.Empty;
+
+    /// <summary>Chat completions endpoint. Empty means the default OpenAI endpoint.</summary>
+    public string BaseUrl { get; init; } = string.Empty;
 }
 
 /// <summary>

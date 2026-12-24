@@ -12,6 +12,7 @@ import {
 import { call, normalizeBridgeError } from "../bridge";
 import { DiffViewer } from "../components/DiffViewer";
 import { Badge, Button, EmptyState, Notice, SectionHeader, Spinner, cx } from "../components/ui";
+import { useI18n } from "../i18n";
 import { formatDateTime, relativeTime } from "../text";
 import type { FileChangeStatus, GitFileDiff, GitStatusInfo, PendingChange, WorkspaceInfo } from "../types";
 
@@ -29,7 +30,6 @@ interface ChangesPageProps {
   busy: boolean;
 }
 
-const STATUS_LABEL: Record<FileChangeStatus, string> = { added: "Added", modified: "Modified", deleted: "Deleted" };
 const STATUS_TONE: Record<FileChangeStatus, "success" | "info" | "error"> = { added: "success", modified: "info", deleted: "error" };
 
 function codeLetter(change: { status: FileChangeStatus; code?: string }): string {
@@ -45,6 +45,8 @@ function codeLetter(change: { status: FileChangeStatus; code?: string }): string
 }
 
 export function ChangesPage({ workspace, git, previews, selectedFile, onSelectFile, onRefresh, onUndoLatest, onBrowse, onOpenProjects, onOpenAgent, busy }: ChangesPageProps) {
+  const { t } = useI18n();
+  const STATUS_LABEL: Record<FileChangeStatus, string> = { added: t("changes.added"), modified: t("changes.modified"), deleted: t("changes.deleted") };
   const [previewPath, setPreviewPath] = useState<string | null>(null);
   const [diff, setDiff] = useState<GitFileDiff | null>(null);
   const [diffLoading, setDiffLoading] = useState(false);
@@ -119,11 +121,11 @@ export function ChangesPage({ workspace, git, previews, selectedFile, onSelectFi
   if (!workspace) {
     return (
       <div className="page changes-page">
-        <SectionHeader title="Changes" description="Review Git changes in the open workspace." />
+        <SectionHeader title={t("changes.title")} description={t("changes.desc")} />
         <EmptyState
           icon={GitCompareArrows}
-          title="No workspace open"
-          message="Open a project to inspect its branch, changed files and diffs. Nothing is changed until KeylessAgent Core applies an approved operation."
+          title={t("changes.noWorkspaceTitle")}
+          message={t("changes.noWorkspaceMsg")}
           action={
             <div className="btn-row center">
               <Button variant="primary" icon={FolderGit2} onClick={onBrowse}>Open folder</Button>
@@ -142,17 +144,16 @@ export function ChangesPage({ workspace, git, previews, selectedFile, onSelectFi
   return (
     <div className="page changes-page">
       <SectionHeader
-        title="Changes"
-        description={`Review work in ${workspace.name} before or after Core applies it. Diffs are read-only and never approve changes.`}
+        title={t("changes.title")}
+        description={t("changes.desc")}
         actions={
           <>
             {workspace.backups.count > 0 && (
-              <Button variant="secondary" icon={RotateCcw} onClick={onUndoLatest} disabled={busy} title="Restore the files changed by the latest agent turn from Core's backup">
-                Restore latest backup
+              <Button variant="secondary" icon={RotateCcw} onClick={onUndoLatest} disabled={busy} title={t("changes.restoreLatest")}>{t("changes.restoreLatest")}
               </Button>
             )}
-            <Button variant="secondary" icon={RefreshCw} onClick={() => void refreshAll()}>Refresh</Button>
-            <Button variant="ghost" icon={FileDiff} onClick={onOpenAgent}>Back to Agent</Button>
+            <Button variant="secondary" icon={RefreshCw} onClick={() => void refreshAll()}>{t("changes.refresh")}</Button>
+            <Button variant="ghost" icon={FileDiff} onClick={onOpenAgent}>{t("changes.backToAgent")}</Button>
           </>
         }
       />
@@ -160,7 +161,7 @@ export function ChangesPage({ workspace, git, previews, selectedFile, onSelectFi
       <div className="changes-meta-strip">
         <span><GitCompareArrows size={13} aria-hidden />Branch <strong className="mono">{git?.branch || workspace.capabilities?.currentBranch || "—"}</strong></span>
         {git?.isRepository ? (
-          <span className={cx("git-state", git.isDirty && "dirty")}>{git.isDirty ? `${gitFiles.length} uncommitted change${gitFiles.length === 1 ? "" : "s"}` : "Working tree clean"}</span>
+          <span className={cx("git-state", git.isDirty && "dirty")}>{git.isDirty ? `${gitFiles.length} ${gitFiles.length === 1 ? t("changes.uncommitted") : t("changes.uncommittedPlural")}` : t("changes.workingTreeClean")}</span>
         ) : (
           <Badge tone="neutral">No Git repository</Badge>
         )}
@@ -179,7 +180,7 @@ export function ChangesPage({ workspace, git, previews, selectedFile, onSelectFi
       {!hasAny ? (
         <EmptyState
           icon={GitCompareArrows}
-          title={git?.isRepository ? "No changes to review" : "This folder is not a Git repository"}
+          title={git?.isRepository ? t("changes.noChanges") : t("changes.notRepo")}
           message={
             git?.error
               ? git.error
@@ -194,7 +195,7 @@ export function ChangesPage({ workspace, git, previews, selectedFile, onSelectFi
           <aside className="changes-files glass-subtle" aria-label="Changed files">
             {previews.length > 0 && (
               <div className="change-group">
-                <div className="change-group-title"><span>Pending previews</span><span className="count-pill">{previews.length}</span></div>
+                <div className="change-group-title"><span>{t("changes.pendingPreviews")}</span><span className="count-pill">{previews.length}</span></div>
                 <ul>
                   {previews.map((item, index) => (
                     <li key={`${item.path}-${index}`}>
@@ -216,9 +217,9 @@ export function ChangesPage({ workspace, git, previews, selectedFile, onSelectFi
               </div>
             )}
             <div className="change-group">
-              <div className="change-group-title"><span>Working tree</span><span className="count-pill">{gitFiles.length}</span></div>
+              <div className="change-group-title"><span>{t("changes.workingTree")}</span><span className="count-pill">{gitFiles.length}</span></div>
               {gitFiles.length === 0 ? (
-                <p className="changes-empty-list">No uncommitted files.</p>
+                <p className="changes-empty-list">{t("changes.noUncommitted")}</p>
               ) : (
                 <ul>
                   {gitFiles.map((file) => (
@@ -241,9 +242,9 @@ export function ChangesPage({ workspace, git, previews, selectedFile, onSelectFi
               )}
             </div>
             <div className="changes-legend">
-              <span><i className="legend-dot added" />Added</span>
-              <span><i className="legend-dot modified" />Modified</span>
-              <span><i className="legend-dot deleted" />Deleted</span>
+              <span><i className="legend-dot added" />{t("changes.legendAdded")}</span>
+              <span><i className="legend-dot modified" />{t("changes.legendModified")}</span>
+              <span><i className="legend-dot deleted" />{t("changes.legendDeleted")}</span>
             </div>
           </aside>
 
@@ -254,7 +255,7 @@ export function ChangesPage({ workspace, git, previews, selectedFile, onSelectFi
                   <div className="diff-file-title">
                     <FileCode2 size={16} aria-hidden />
                     <strong className="mono">{preview.path}</strong>
-                    <Badge tone="warning">Core preview</Badge>
+                    <Badge tone="warning">{t("changes.corePreview")}</Badge>
                     <Badge tone="info">{preview.kind}</Badge>
                   </div>
                   <span className="diff-file-meta">Reported by Core during the active session · not applied by this page</span>
@@ -265,7 +266,7 @@ export function ChangesPage({ workspace, git, previews, selectedFile, onSelectFi
                 {preview.oldContent === null && preview.newContent === null ? (
                   <div className="diff-placeholder">
                     <AlertTriangle size={20} aria-hidden />
-                    <strong>No preview content was sent</strong>
+                    <strong>{t("changes.noPreviewContent")}</strong>
                     <span>Core reported a {preview.kind} of this path without text. The result appears in Git after Core applies it.</span>
                   </div>
                 ) : (
@@ -275,11 +276,10 @@ export function ChangesPage({ workspace, git, previews, selectedFile, onSelectFi
             ) : activePath === null ? (
               <div className="diff-placeholder">
                 <FileCode2 size={22} aria-hidden />
-                <strong>Select a file to view its diff</strong>
-                <span>Read-only view of uncommitted changes from Git.</span>
+                <strong>{t("changes.selectFile")}</strong>
               </div>
             ) : diffLoading ? (
-              <div className="diff-placeholder"><Spinner label="Loading diff" /><strong>Loading diff…</strong><span>Reading the file pair from the .NET host.</span></div>
+              <div className="diff-placeholder"><Spinner label={t("changes.loadingDiff")} /><strong>{t("changes.loadingDiff")}</strong><span>{t("changes.readingHost")}</span></div>
             ) : diffError ? (
               <div className="diff-error">
                 <Notice tone="error" icon={AlertTriangle}>
@@ -308,8 +308,8 @@ export function ChangesPage({ workspace, git, previews, selectedFile, onSelectFi
                 {diff.binary ? (
                   <div className="diff-placeholder">
                     <AlertTriangle size={20} aria-hidden />
-                    <strong>Binary file</strong>
-                    <span>AXION shows a text diff only. Use Git in a terminal to review this binary change.</span>
+                    <strong>{t("changes.binary")}</strong>
+                    <span>{t("changes.binaryHint")}</span>
                   </div>
                 ) : (
                   <DiffViewer

@@ -35,7 +35,7 @@ export function sanitizeSettings(raw: unknown): AxionSettings {
   const accent = asEnum<AccentId>(record.accent, ACCENT_IDS, asEnum<AccentId>(record.fixedAccent, ACCENT_IDS, DEFAULT_SETTINGS.accent));
   return {
     version: 1,
-    language: asEnum(record.language, ["auto", "en", "fa"] as const, DEFAULT_SETTINGS.language),
+    language: asEnum(record.language, ["auto", "en", "fa", "ru", "ar", "tr", "de", "fr", "es", "zh", "ja", "ko", "it", "pt"] as const, DEFAULT_SETTINGS.language),
     themeMode,
     accent,
     glass: asBool(record.glass, DEFAULT_SETTINGS.glass),
@@ -47,6 +47,7 @@ export function sanitizeSettings(raw: unknown): AxionSettings {
     fontSize: clamp(record.fontSize, 12, 18, DEFAULT_SETTINGS.fontSize),
     startup: asEnum(record.startup, ["last", "projects"] as const, DEFAULT_SETTINGS.startup),
     defaultPace: asEnum(record.defaultPace ?? record.pace, PACES, DEFAULT_SETTINGS.defaultPace),
+    agentProvider: asEnum(record.agentProvider, ["deepseek", "openai"] as const, DEFAULT_SETTINGS.agentProvider),
     dryRunDefault: asBool(record.dryRunDefault ?? record.dryRun, DEFAULT_SETTINGS.dryRunDefault),
     verbose: asBool(record.verbose, DEFAULT_SETTINGS.verbose),
     inspectorWidth: clamp(record.inspectorWidth, 240, 520, DEFAULT_SETTINGS.inspectorWidth),

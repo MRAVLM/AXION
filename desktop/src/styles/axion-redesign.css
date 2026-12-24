@@ -351,3 +351,75 @@
   .agent-scroll { padding-inline: 16px; }
   .composer-area { padding-inline: 12px; }
 }
+
+/* ---------------------------------------------------------------- custom select + tooltip (glassy) */
+.ax-select { position: relative; display: inline-block; min-width: 160px; }
+.ax-select-trigger {
+  display: inline-flex; align-items: center; gap: 8px; width: 100%; height: 36px;
+  padding: 0 12px; border-radius: 10px; border: 1px solid var(--glass-border);
+  background: linear-gradient(155deg, rgba(255,255,255,.07), rgba(255,255,255,.02));
+  background-color: color-mix(in srgb, var(--bg-main) 52%, transparent);
+  color: var(--text-primary); font-size: 13px; cursor: pointer;
+  backdrop-filter: blur(14px) saturate(1.35); -webkit-backdrop-filter: blur(14px) saturate(1.35);
+  transition: border-color var(--t-hover), box-shadow var(--t-hover), background var(--t-hover);
+}
+.ax-select-trigger:hover { border-color: rgba(var(--accent-rgb), .45); }
+.ax-select.open .ax-select-trigger { border-color: rgba(var(--accent-rgb), .65); box-shadow: 0 0 0 3px rgba(var(--accent-rgb), .12); }
+.ax-select-value { flex: 1; text-align: start; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ax-select-caret { color: var(--text-muted); font-size: 11px; transition: transform var(--t-hover); }
+.ax-select.open .ax-select-caret { transform: rotate(180deg); }
+.ax-select-menu {
+  position: absolute; z-index: 60; top: calc(100% + 6px); inset-inline: 0;
+  max-height: 260px; overflow-y: auto; margin: 0; padding: 6px;
+  list-style: none; border-radius: 12px; border: 1px solid var(--glass-border);
+  background: color-mix(in srgb, var(--bg-main) 78%, transparent);
+  backdrop-filter: blur(22px) saturate(1.45); -webkit-backdrop-filter: blur(22px) saturate(1.45);
+  box-shadow: 0 20px 48px rgba(0,0,0,.4), inset 0 1px 0 rgba(255,255,255,.08);
+  animation: ax-select-in .14s var(--ease-fluid);
+}
+@keyframes ax-select-in { from { opacity: 0; transform: translateY(-6px) scale(.98); } to { opacity: 1; transform: none; } }
+.ax-select-option {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%;
+  padding: 8px 10px; border: 0; border-radius: 8px; background: transparent;
+  color: var(--text-secondary); font-size: 13px; cursor: pointer; text-align: start;
+  transition: background var(--t-hover), color var(--t-hover);
+}
+.ax-select-option:hover { background: rgba(var(--accent-rgb), .12); color: var(--text-primary); }
+.ax-select-option.selected { background: rgba(var(--accent-rgb), .18); color: var(--text-primary); font-weight: 600; }
+.ax-select-check { color: var(--accent); font-size: 12px; }
+
+.ax-tooltip-wrap { position: relative; display: inline-flex; }
+.ax-tooltip {
+  position: absolute; z-index: 70; bottom: calc(100% + 8px); inset-inline-start: 50%;
+  transform: translateX(-50%);
+  padding: 6px 10px; border-radius: 8px; font-size: 11.5px; white-space: nowrap;
+  color: var(--text-primary); background: color-mix(in srgb, var(--bg-main) 86%, transparent);
+  border: 1px solid var(--glass-border); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+  box-shadow: 0 10px 28px rgba(0,0,0,.35); pointer-events: none;
+  animation: ax-tooltip-in .12s var(--ease-fluid);
+}
+@keyframes ax-tooltip-in { from { opacity: 0; transform: translateX(-50%) translateY(4px); } to { opacity: 1; transform: translateX(-50%); } }
+
+/* ---------------------------------------------------------------- agent homepage declutter + liquid glass */
+.agent-empty-card,
+.agent-hero-card {
+  width: min(720px, 100%);
+  padding: 30px 26px;
+  border-radius: 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  text-align: center;
+  background: linear-gradient(160deg, rgba(255,255,255,.1), rgba(255,255,255,.03) 40%, rgba(255,255,255,.05));
+  background-color: color-mix(in srgb, var(--bg-main) 40%, transparent);
+  border: 1px solid var(--glass-border);
+  box-shadow: 0 24px 60px rgba(0,0,0,.38), inset 0 1px 0 var(--glass-highlight), inset 0 0 0 1px rgba(var(--accent-rgb),.06);
+  backdrop-filter: blur(26px) saturate(1.5);
+  -webkit-backdrop-filter: blur(26px) saturate(1.5);
+}
+.agent-empty-card h2,
+.agent-hero-card h2 { font-size: 22px; font-weight: 640; letter-spacing: -.02em; }
+.agent-empty-card p,
+.agent-hero-card p { color: var(--text-secondary); font-size: 13px; max-width: 460px; line-height: 1.6; }
+.agent-header { background: color-mix(in srgb, var(--bg-main) 55%, transparent); backdrop-filter: blur(18px) saturate(1.35); -webkit-backdrop-filter: blur(18px) saturate(1.35); }

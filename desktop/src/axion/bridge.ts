@@ -17,6 +17,8 @@ export type HostMethod =
   | "config.get"
   | "config.set_approval_mode"
   | "config.set_browser"
+  | "config.set_openai"
+  | "config.validate_openai"
   | "browser.status"
   | "browser.launch"
   | "browser.show"

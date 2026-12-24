@@ -19,8 +19,8 @@ import {
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { call, normalizeBridgeError } from "../bridge";
-import { useI18n } from "../i18n";
-import { Badge, Button, Notice, SectionHeader, Segmented, Toggle, cx } from "../components/ui";
+import { LANGUAGES, useI18n } from "../i18n";
+import { Badge, Button, Notice, SectionHeader, Segmented, Select, Toggle, cx } from "../components/ui";
 import {
   ACCENTS,
   ACCENT_ORDER,
@@ -115,6 +115,10 @@ export function SettingsPage({
   const { t, lang } = useI18n();
   const [section, setSection] = useState<SettingsSection>("general");
   const [approvalMode, setApprovalMode] = useState<ApprovalMode>(workspace?.config.mode ?? "Ask");
+  const [openaiKey, setOpenaiKey] = useState(workspace?.config.openai?.apiKey ?? "");
+  const [openaiModel, setOpenaiModel] = useState(workspace?.config.openai?.model ?? "");
+  const [openaiBusy, setOpenaiBusy] = useState(false);
+  const [openaiStatus, setOpenaiStatus] = useState<string | null>(null);
   const [modeBusy, setModeBusy] = useState(false);
   const [browserBusy, setBrowserBusy] = useState(false);
   const [restarting, setRestarting] = useState(false);
@@ -124,7 +128,13 @@ export function SettingsPage({
 
   useEffect(() => {
     if (workspace) setApprovalMode(workspace.config.mode);
-  }, [workspace?.path, workspace?.config.mode]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (workspace) {
+      setOpenaiKey("");
+      setOpenaiModel(workspace.config.openai?.model ?? "");
+      if (workspace.config.openai?.apiKey) setOpenaiStatus(t("settings.openaiKeySet"));
+      else setOpenaiStatus(null);
+    }
+  }, [workspace?.path, workspace?.config.mode, workspace?.config.openai?.apiKey, workspace?.config.openai?.model]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     setChromeDraft(settings.browserChromePath);
@@ -143,6 +153,56 @@ export function SettingsPage({
       pushToast({ tone: "error", title: t("agent.failed"), message: normalizeBridgeError(caught).message });
     } finally {
       setModeBusy(false);
+    }
+  };
+
+  const applyOpenAI = async () => {
+    if (!workspace) return;
+    setOpenaiBusy(true);
+    setOpenaiStatus(null);
+    try {
+      const params: Record<string, unknown> = { path: workspace.path, model: openaiModel };
+      if (openaiKey.trim()) params.apiKey = openaiKey;
+      await call<KeylessConfig>("config.set_openai", params);
+      pushToast({ tone: "success", title: t("settings.saved"), message: `${workspace.name} · OpenAI` });
+      await onWorkspaceRefresh(true);
+    } catch (caught) {
+      pushToast({ tone: "error", title: t("agent.failed"), message: normalizeBridgeError(caught).message });
+    } finally {
+      setOpenaiBusy(false);
+    }
+  };
+
+  const validateOpenAI = async () => {
+    if (!workspace) return;
+    setOpenaiBusy(true);
+    setOpenaiStatus(null);
+    try {
+      const result = await call<{ ok: boolean; message: string }>("config.validate_openai", { path: workspace.path, apiKey: openaiKey });
+      setOpenaiStatus(result.message);
+      pushToast({ tone: "success", title: t("settings.saved"), message: result.message });
+    } catch (caught) {
+      const msg = normalizeBridgeError(caught).message;
+      setOpenaiStatus(msg);
+      pushToast({ tone: "error", title: t("agent.failed"), message: msg });
+    } finally {
+      setOpenaiBusy(false);
+    }
+  };
+
+  const clearOpenAIKey = async () => {
+    if (!workspace) return;
+    setOpenaiBusy(true);
+    try {
+      await call<KeylessConfig>("config.set_openai", { path: workspace.path, apiKey: "", model: openaiModel });
+      setOpenaiKey("");
+      setOpenaiStatus(null);
+      pushToast({ tone: "success", title: t("settings.saved"), message: `${workspace.name} · OpenAI` });
+      await onWorkspaceRefresh(true);
+    } catch (caught) {
+      pushToast({ tone: "error", title: t("agent.failed"), message: normalizeBridgeError(caught).message });
+    } finally {
+      setOpenaiBusy(false);
     }
   };
 
@@ -214,16 +274,15 @@ export function SettingsPage({
               <Row title={t("settings.language")} description={t("settings.languageDesc")}>
                 <div className="select-with-icon">
                   <Languages size={15} aria-hidden />
-                  <select
-                    className="input select"
+                  <Select
+                    ariaLabel={t("settings.language")}
                     value={settings.language}
-                    onChange={(event) => update({ language: event.target.value as AxionSettings["language"] })}
-                    aria-label={t("settings.language")}
-                  >
-                    <option value="auto">{t("settings.langAuto")}</option>
-                    <option value="en">{t("settings.langEn")}</option>
-                    <option value="fa">{t("settings.langFa")}</option>
-                  </select>
+                    onChange={(value) => update({ language: value as AxionSettings["language"] })}
+                    options={[
+                      { value: "auto", label: t("settings.langAuto") },
+                      ...LANGUAGES.map((item) => ({ value: item.code, label: item.native })),
+                    ]}
+                  />
                 </div>
               </Row>
               <Row title={t("settings.startup")}>
@@ -356,11 +415,16 @@ export function SettingsPage({
               <h3>{t("settings.agent")}</h3>
               <Row title={t("settings.approvalMode")} description={t("settings.approvalModeDesc")} stack>
                 <div className="settings-inline">
-                  <select className="input select" value={approvalMode} onChange={(event) => setApprovalMode(event.target.value as ApprovalMode)} aria-label={t("settings.approvalMode")}>
-                    <option value="Ask">{modeLabel("Ask")}</option>
-                    <option value="AutoSafe">{modeLabel("AutoSafe")}</option>
-                    <option value="Auto">{modeLabel("Auto")}</option>
-                  </select>
+                  <Select
+                    ariaLabel={t("settings.approvalMode")}
+                    value={approvalMode}
+                    onChange={(value) => setApprovalMode(value as ApprovalMode)}
+                    options={[
+                      { value: "Ask", label: modeLabel("Ask") },
+                      { value: "AutoSafe", label: modeLabel("AutoSafe") },
+                      { value: "Auto", label: modeLabel("Auto") },
+                    ]}
+                  />
                   <Button variant="secondary" icon={modeBusy ? undefined : Check} onClick={() => void applyApprovalMode()} disabled={!workspace || modeBusy || approvalMode === workspace?.config.mode}>
                     {modeBusy ? t("settings.saving") : t("settings.apply")}
                   </Button>
@@ -368,6 +432,52 @@ export function SettingsPage({
                 {!workspace && <p className="field-hint">{t("settings.noDefaultWs")}</p>}
                 {approvalMode === "Auto" && workspace && <p className="field-hint warn-text"><AlertTriangle size={12} aria-hidden /> {lang === "fa" ? "حالت خودکار تأییدهای Core را حذف می‌کند." : "Auto removes Core confirmation prompts."}</p>}
               </Row>
+              <Row title={t("settings.provider")} description={t("settings.providerDesc")}>
+                <Segmented<AxionSettings["agentProvider"]>
+                  ariaLabel={t("settings.provider")}
+                  value={settings.agentProvider}
+                  onChange={(agentProvider) => update({ agentProvider })}
+                  options={[
+                    { value: "deepseek", label: t("settings.providerDeepSeek") },
+                    { value: "openai", label: t("settings.providerOpenAI") },
+                  ]}
+                />
+              </Row>
+              {settings.agentProvider === "openai" && (
+                <Row title={t("settings.openaiKey")} description={t("settings.openaiKeyDesc")} stack>
+                  <div className="config-grid">
+                    <input
+                      type="password"
+                      className="text-input"
+                      value={openaiKey}
+                      onChange={(e) => setOpenaiKey(e.target.value)}
+                      placeholder="sk-..."
+                      aria-label={t("settings.openaiKey")}
+                    />
+                    <input
+                      type="text"
+                      className="text-input"
+                      value={openaiModel}
+                      onChange={(e) => setOpenaiModel(e.target.value)}
+                      placeholder="gpt-4o-mini"
+                      aria-label={t("settings.openaiModel")}
+                    />
+                    <div className="button-row">
+                      <Button variant="primary" onClick={() => void applyOpenAI()} disabled={!workspace || openaiBusy || !openaiKey.trim()}>
+                        {openaiBusy ? t("settings.saving") : t("settings.save")}
+                      </Button>
+                      <Button variant="secondary" onClick={() => void validateOpenAI()} disabled={!workspace || openaiBusy || (!openaiKey.trim() && !workspace.config.openai?.apiKey)}>
+                        {t("settings.validate")}
+                      </Button>
+                      <Button variant="secondary" onClick={() => void clearOpenAIKey()} disabled={!workspace || openaiBusy || !workspace.config.openai?.apiKey}>
+                        {t("settings.clearKey")}
+                      </Button>
+                    </div>
+                    {openaiStatus && <p className="field-hint">{openaiStatus}</p>}
+                    {!workspace && <p className="field-hint">{t("settings.noDefaultWs")}</p>}
+                  </div>
+                </Row>
+              )}
               <Row title={t("settings.pace")}>
                 <Segmented<Pace>
                   ariaLabel={t("settings.pace")}
